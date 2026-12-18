@@ -41,6 +41,8 @@ def parse_args() -> argparse.Namespace:
         default="all",
         help="variant to validate (default: all)",
     )
+    parser.add_argument("--fp16-inputs", action="store_true", help="compare flash_v2 against fp16-rounded inputs")
+    parser.add_argument("--fp16-weights", action="store_true", help="allow rounding of flash_v2 weights to fp16")
     parser.add_argument("--atol", type=float, default=1e-4)
     parser.add_argument("--rtol", type=float, default=1e-3)
     return parser.parse_args()
@@ -87,6 +89,7 @@ def run_case(
     case_index: int,
     max_shift: bool = False,
     underflow: bool = False,
+    fp16_inputs: bool = False,
 ) -> bool:
     b, h, n, d = shape
     torch.manual_seed(20260914 + case_index)
@@ -112,7 +115,8 @@ def run_case(
             scores.masked_fill_(torch.ones(n, n, dtype=torch.bool).triu(1), -math.inf)
         reference = (torch.softmax(scores, dim=-1) @ v.double()).float()
     else:
-        reference = pytorch_reference(q, k, v, causal)
+        reference_inputs = (t.half().float() for t in (q, k, v)) if fp16_inputs else (q, k, v)
+        reference = pytorch_reference(*reference_inputs, causal)
 
     with tempfile.TemporaryDirectory(prefix="flashattn-pytorch-") as temporary:
         input_dir = Path(temporary)
@@ -127,6 +131,11 @@ def run_case(
         ]
         if causal:
             command.append("--causal")
+        if fp16_inputs and underflow:
+            rejected = subprocess.run(command, capture_output=True, text=True)
+            passed = rejected.returncode != 0 and "fp16 inputs must be finite" in rejected.stderr
+            print(f"flash_v2 out-of-range fp16 input rejected: {passed}")
+            return passed
         subprocess.run(command, check=True)
         output = read_output(output_path, shape)
 
@@ -156,21 +165,23 @@ def main() -> int:
     variants = VARIANTS if args.variant == "all" else (args.variant,)
     succeeded = True
     for variant in variants:
+        half_inputs = args.fp16_inputs and variant == "flash_v2"
+        atol = max(args.atol, 5e-4) if args.fp16_weights and variant == "flash_v2" else args.atol
         for case_index, (b, h, n, d, causal) in enumerate(CASES):
             succeeded &= run_case(
                 args.binary, variant, (b, h, n, d), causal,
-                args.atol, args.rtol, case_index,
+                atol, args.rtol, case_index, fp16_inputs=half_inputs,
             )
         for d in (32, 64, 128):
             for causal in (False, True):
                 succeeded &= run_case(
                     args.binary, variant, (1, 2, 65, d), causal,
-                    args.atol, args.rtol, len(CASES) + d + int(causal), max_shift=True,
+                    atol, args.rtol, len(CASES) + d + int(causal), max_shift=True, fp16_inputs=half_inputs,
                 )
         for causal in (False, True):
             succeeded &= run_case(
                 args.binary, variant, (1, 1, 2, 64), causal,
-                args.atol, args.rtol, len(CASES), underflow=True,
+                atol, args.rtol, len(CASES), underflow=True, fp16_inputs=half_inputs,
             )
     return 0 if succeeded else 1
 

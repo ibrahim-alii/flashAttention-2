@@ -27,13 +27,14 @@ __device__ float group_sum(float value) {
 }
 
 template<int d>
-__device__ __forceinline__ void copy_kv_tile_async(float* destination,
-                                                  const float* K, const float* V,
+__device__ __forceinline__ void copy_kv_tile_async(Fa2Input* destination,
+                                                  const Fa2Input* K, const Fa2Input* V,
                                                   long long offset, int N, int tile_idx) {
-    float* k_tile = destination;
-    float* v_tile = destination + kBc * d;
+    Fa2Input* k_tile = destination;
+    Fa2Input* v_tile = destination + kBc * d;
+    constexpr int copy_elems = 16 / sizeof(Fa2Input);
     #pragma unroll
-    for (int idx = threadIdx.x * 4; idx < kBc * d; idx += kThreadsPerBlock * 4) {
+    for (int idx = threadIdx.x * copy_elems; idx < kBc * d; idx += kThreadsPerBlock * copy_elems) {
         const int row = tile_idx * kBc + idx / d;
         const int x = idx % d;
         const bool valid = row < N;
@@ -48,9 +49,9 @@ __device__ __forceinline__ void copy_kv_tile_async(float* destination,
 
 // Constant dimensions and unrolled array access let the compiler retain fragments in registers.
 template<int d>
-__global__ __launch_bounds__(kThreadsPerBlock, 2) void flash_attention_v2_kernel(const float* __restrict__ Q,
-                                          const float* __restrict__ K,
-                                          const float* __restrict__ V,
+__global__ __launch_bounds__(kThreadsPerBlock, 2) void flash_attention_v2_kernel(const Fa2Input* __restrict__ Q,
+                                          const Fa2Input* __restrict__ K,
+                                          const Fa2Input* __restrict__ V,
                                           float* __restrict__ O,
                                           int N, float scale, int causal) {
     const int tid = threadIdx.x;
@@ -62,7 +63,8 @@ __global__ __launch_bounds__(kThreadsPerBlock, 2) void flash_attention_v2_kernel
     const long long qkv_off = static_cast<long long>(bh) * N * d;
 
     constexpr int buffers = d == 128 ? 1 : 2;
-    extern __shared__ __align__(16) float smem[];
+    extern __shared__ __align__(16) unsigned char storage[];
+    auto* smem = reinterpret_cast<Fa2Input*>(storage);
 
     constexpr int fragments = d / kLanesPerGroup;
     float q_fragment[kRowsPerGroup][fragments]{};
@@ -91,12 +93,12 @@ __global__ __launch_bounds__(kThreadsPerBlock, 2) void flash_attention_v2_kernel
     for (int k_tile_idx = 0; k_tile_idx < k_tiles; ++k_tile_idx) {
         __pipeline_wait_prior(0);
         __syncthreads();
-        float* k_tile = smem + (k_tile_idx % buffers) * 2 * kBc * d;
-        float* v_tile = k_tile + kBc * d;
+        Fa2Input* k_tile = smem + (k_tile_idx % buffers) * 2 * kBc * d;
+        Fa2Input* v_tile = k_tile + kBc * d;
         if constexpr (buffers == 2) {
             if (k_tile_idx + 1 < k_tiles) {
                 // Fetch into the other buffer while this tile is consumed.
-                float* next = smem + ((k_tile_idx + 1) & 1) * 2 * kBc * d;
+                Fa2Input* next = smem + ((k_tile_idx + 1) & 1) * 2 * kBc * d;
                 copy_kv_tile_async<d>(next, K, V, qkv_off, N, k_tile_idx + 1);
             }
         }
@@ -203,7 +205,7 @@ bool flash_v2_supported(int d) {
     return d == 32 || d == 64 || d == 128;
 }
 
-void launch_flash_attention_v2(const float* dQ, const float* dK, const float* dV,
+void launch_flash_attention_v2(const Fa2Input* dQ, const Fa2Input* dK, const Fa2Input* dV,
                                float* dO, const AttnShape& s) {
     if (!flash_v2_supported(s.d)) {
         fprintf(stderr, "flash v2: supported head dimensions are 32, 64, and 128 (got %d).\n", s.d);
@@ -212,7 +214,7 @@ void launch_flash_attention_v2(const float* dQ, const float* dK, const float* dV
 
     const int q_tiles = (s.N + kBr - 1) / kBr;
     const int buffers = s.d == 128 ? 1 : 2;
-    const size_t smem_bytes = static_cast<size_t>(buffers * 2 * kBc * s.d) * sizeof(float);
+    const size_t smem_bytes = static_cast<size_t>(buffers * 2 * kBc * s.d) * sizeof(Fa2Input);
     const dim3 grid(s.B, s.H, q_tiles);
     const dim3 block(kThreadsPerBlock);
     const float scale = (1.0f / sqrtf(static_cast<float>(s.d))) * 1.4426950408889634f;

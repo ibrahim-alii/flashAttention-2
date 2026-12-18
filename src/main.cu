@@ -15,9 +15,29 @@
 
 #define SUITE_VERSION "v2"
 
+#ifdef FA2_FP16_INPUTS
+__global__ void pack_fa2_inputs(const float* q, const float* k, const float* v,
+                                __half* packed, size_t n) {
+    const size_t i = static_cast<size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+    if (i < n) {
+        packed[i] = __float2half_rn(q[i]);
+        packed[n + i] = __float2half_rn(k[i]);
+        packed[2 * n + i] = __float2half_rn(v[i]);
+    }
+}
+#endif
+
 struct DeviceBuffers {
     float *Q = nullptr, *K = nullptr, *V = nullptr, *O = nullptr;
     float *l = nullptr, *m = nullptr, *S = nullptr;
+#ifdef FA2_FP16_INPUTS
+    __half* packed = nullptr;
+
+    void pack(size_t n) {
+        pack_fa2_inputs<<<(n + 255) / 256, 256>>>(Q, K, V, packed, n);
+        CUDA_CHECK(cudaGetLastError());
+    }
+#endif
 
     void alloc(const AttnShape& s, bool need_score, bool need_v1_state) {
         const size_t qkv = (size_t)s.qkv_elems() * sizeof(float);
@@ -30,7 +50,38 @@ struct DeviceBuffers {
         if (need_score) CUDA_CHECK(cudaMalloc(&S, (size_t)s.score_elems() * sizeof(float)));
     }
 
+    bool upload(const std::vector<float>& q, const std::vector<float>& k,
+                const std::vector<float>& v, bool use_v2) {
+#ifdef FA2_FP16_INPUTS
+        if (use_v2) {
+            for (const auto* tensor : {&q, &k, &v}) {
+                for (float value : *tensor) {
+                    if (!std::isfinite(value) || std::fabs(value) > 65504.0f) {
+                        fprintf(stderr, "flash v2 fp16 inputs must be finite and within [-65504, 65504].\n");
+                        return false;
+                    }
+                }
+            }
+        }
+#endif
+        const size_t bytes = q.size() * sizeof(float);
+        CUDA_CHECK(cudaMemcpy(Q, q.data(), bytes, cudaMemcpyHostToDevice));
+        CUDA_CHECK(cudaMemcpy(K, k.data(), bytes, cudaMemcpyHostToDevice));
+        CUDA_CHECK(cudaMemcpy(V, v.data(), bytes, cudaMemcpyHostToDevice));
+#ifdef FA2_FP16_INPUTS
+        if (use_v2) {
+            CUDA_CHECK(cudaMalloc(&packed, 3 * q.size() * sizeof(__half)));
+            pack(q.size());
+        }
+#endif
+        return true;
+    }
+
     void free_all() {
+#ifdef FA2_FP16_INPUTS
+        if (packed) CUDA_CHECK(cudaFree(packed));
+        packed = nullptr;
+#endif
         if (Q) CUDA_CHECK(cudaFree(Q)); if (K) CUDA_CHECK(cudaFree(K));
         if (V) CUDA_CHECK(cudaFree(V)); if (O) CUDA_CHECK(cudaFree(O));
         if (l) CUDA_CHECK(cudaFree(l)); if (m) CUDA_CHECK(cudaFree(m));
@@ -145,7 +196,12 @@ static bool run_one(Variant variant, DeviceBuffers& buf, const AttnShape& s) {
         launch_flash_attention_v1(buf.Q, buf.K, buf.V, buf.O, buf.l, buf.m, s);
     else if (variant == Variant::flash_v2) {
         if (!flash_v2_supported(s.d)) return false;
+#ifdef FA2_FP16_INPUTS
+        const size_t n = static_cast<size_t>(s.qkv_elems());
+        launch_flash_attention_v2(buf.packed, buf.packed + n, buf.packed + 2 * n, buf.O, s);
+#else
         launch_flash_attention_v2(buf.Q, buf.K, buf.V, buf.O, s);
+#endif
     }
     CUDA_CHECK(cudaGetLastError());
     return true;
@@ -162,9 +218,20 @@ static bool run_correctness(const AttnShape& s, Variant selected) {
     const bool use_v1 = enabled(selected, Variant::flash_v1);
     DeviceBuffers buf;
     buf.alloc(s, use_naive, use_v1);
-    CUDA_CHECK(cudaMemcpy(buf.Q, q.data(), bytes, cudaMemcpyHostToDevice));
-    CUDA_CHECK(cudaMemcpy(buf.K, k.data(), bytes, cudaMemcpyHostToDevice));
-    CUDA_CHECK(cudaMemcpy(buf.V, v.data(), bytes, cudaMemcpyHostToDevice));
+    if (!buf.upload(q, k, v, enabled(selected, Variant::flash_v2) && flash_v2_supported(s.d))) {
+        buf.free_all();
+        return false;
+    }
+#ifdef FA2_FP16_INPUTS
+    std::vector<float> rounded_reference;
+    if (buf.packed) {
+        for (auto* tensor : {&q, &k, &v}) {
+            for (float& value : *tensor) value = __half2float(__float2half_rn(value));
+        }
+        rounded_reference.resize(n);
+        attention_reference(q.data(), k.data(), v.data(), rounded_reference.data(), s);
+    }
+#endif
     bool ok = true;
     const Variant variants[] = {Variant::naive, Variant::flash_v1, Variant::flash_v2};
     for (Variant variant : variants) {
@@ -176,7 +243,19 @@ static bool run_correctness(const AttnShape& s, Variant selected) {
         run_one(variant, buf, s);
         CUDA_CHECK(cudaDeviceSynchronize());
         CUDA_CHECK(cudaMemcpy(output.data(), buf.O, bytes, cudaMemcpyDeviceToHost));
-        const MaxError error = compare(output.data(), reference.data(), n);
+        const float* expected = reference.data();
+#ifdef FA2_FP16_INPUTS
+        if (variant == Variant::flash_v2) {
+            expected = rounded_reference.data();
+            printf("    fp16 input rounding vs original fp32: max_abs=%.3e\n",
+                   compare(output.data(), reference.data(), n).max_abs);
+        }
+#endif
+        double atol = 1e-4;
+#ifdef FA2_TENSOR_CORES
+        if (variant == Variant::flash_v2) atol = 5e-4;
+#endif
+        const MaxError error = compare(output.data(), expected, n, atol);
         printf("    %-8s vs cpu-ref : max_abs=%.3e max_rel=%.3e  %s\n",
                variant_name(variant), error.max_abs, error.max_rel, error.bad ? "FAIL" : "ok");
         ok &= error.bad == 0;
@@ -229,8 +308,14 @@ static bool append_csv_row(const BenchOptions& opt, const RunEnv& env,
     if (!f) return false;
     if (!exists) fprintf(f, "%s\n", CSV_HEADER);
     const double gflops = s.flops() / 1e9 / (variant.stats.median_ms / 1000.0);
-    fprintf(f, "%s,%d,%d,%d,%d,%d,fp32,%d,%d,%.5f,%.5f,%.5f,%.2f,NA,NA,%.6e,\"%s\",%s,%s,%s\n",
-            variant_name(variant.variant), s.B, s.H, s.N, s.d, (int)s.causal,
+    const char* dtype = "fp32";
+#if defined(FA2_TENSOR_CORES)
+    if (variant.variant == Variant::flash_v2) dtype = "fp16_tensor_fp32_accum";
+#elif defined(FA2_FP16_INPUTS)
+    if (variant.variant == Variant::flash_v2) dtype = "fp16_inputs_fp32_math";
+#endif
+    fprintf(f, "%s,%d,%d,%d,%d,%d,%s,%d,%d,%.5f,%.5f,%.5f,%.2f,NA,NA,%.6e,\"%s\",%s,%s,%s\n",
+            variant_name(variant.variant), s.B, s.H, s.N, s.d, (int)s.causal, dtype,
             opt.warmup_iters, opt.iters, variant.stats.median_ms, variant.stats.min_ms,
             variant.stats.p90_ms, gflops, variant.checksum, env.gpu.c_str(), env.cuda.c_str(),
             env.git_commit.c_str(), opt.label);
@@ -262,9 +347,10 @@ static bool run_benchmark(const AttnShape& s, const BenchOptions& opt, const Run
     }
     DeviceBuffers buf;
     buf.alloc(s, use_naive, use_v1);
-    CUDA_CHECK(cudaMemcpy(buf.Q, q.data(), bytes, cudaMemcpyHostToDevice));
-    CUDA_CHECK(cudaMemcpy(buf.K, k.data(), bytes, cudaMemcpyHostToDevice));
-    CUDA_CHECK(cudaMemcpy(buf.V, v.data(), bytes, cudaMemcpyHostToDevice));
+    if (!buf.upload(q, k, v, use_v2)) {
+        buf.free_all();
+        return false;
+    }
     std::vector<BenchVariant> variants;
     if (use_naive) variants.push_back({Variant::naive, [&] { run_one(Variant::naive, buf, s); }});
     if (use_v1) variants.push_back({Variant::flash_v1, [&] { run_one(Variant::flash_v1, buf, s); }});
@@ -294,6 +380,20 @@ static bool run_benchmark(const AttnShape& s, const BenchOptions& opt, const Run
                variant.stats.min_ms, variant.stats.p90_ms);
         csv_ok &= append_csv_row(opt, env, s, variant);
     }
+#ifdef FA2_FP16_INPUTS
+    if (use_v2) {
+        for (int i = 0; i < opt.warmup_iters; ++i) buf.pack(n);
+        CUDA_CHECK(cudaDeviceSynchronize());
+        std::vector<float> conversion;
+        conversion.reserve(opt.iters);
+        for (int i = 0; i < opt.iters; ++i) {
+            timer.start();
+            buf.pack(n);
+            conversion.push_back(timer.stop());
+        }
+        printf("  fp32 to fp16 qkv conversion: %.5f ms median (device only)\n", summarize(conversion).median_ms);
+    }
+#endif
     buf.free_all();
     return csv_ok;
 }
@@ -368,9 +468,10 @@ int main(int argc, char** argv) {
         }
         DeviceBuffers buf;
         buf.alloc(shape, options.selected == Variant::naive, options.selected == Variant::flash_v1);
-        CUDA_CHECK(cudaMemcpy(buf.Q, q.data(), bytes, cudaMemcpyHostToDevice));
-        CUDA_CHECK(cudaMemcpy(buf.K, k.data(), bytes, cudaMemcpyHostToDevice));
-        CUDA_CHECK(cudaMemcpy(buf.V, v.data(), bytes, cudaMemcpyHostToDevice));
+        if (!buf.upload(q, k, v, options.selected == Variant::flash_v2)) {
+            buf.free_all();
+            return 1;
+        }
         if (!run_one(options.selected, buf, shape)) { buf.free_all(); return 1; }
         CUDA_CHECK(cudaDeviceSynchronize());
         CUDA_CHECK(cudaMemcpy(output.data(), buf.O, bytes, cudaMemcpyDeviceToHost));

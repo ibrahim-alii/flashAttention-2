@@ -10,21 +10,35 @@ set(CMAKE_CUDA_STANDARD 17)
 set(CMAKE_CUDA_STANDARD_REQUIRED ON)
 
 set(FA2_STAGE "08_subwarp_tiling" CACHE STRING "Cumulative fa2 implementation")
-set(FA2_STAGES 00_baseline 01_register_residency 02_online_softmax 03_register_tiling 04_causal_tile_skipping 05_double_buffering 06_warp_all_reduce 07_base2_softmax 08_subwarp_tiling)
+set(FA2_STAGES 00_baseline 01_register_residency 02_online_softmax 03_register_tiling 04_causal_tile_skipping 05_double_buffering 06_warp_all_reduce 07_base2_softmax 08_subwarp_tiling 09_fp16_staging 10_fp16_tensor_cores)
 set_property(CACHE FA2_STAGE PROPERTY STRINGS ${FA2_STAGES})
 if(NOT FA2_STAGE IN_LIST FA2_STAGES)
   message(FATAL_ERROR "Unknown FA2_STAGE '${FA2_STAGE}'; choose one of: ${FA2_STAGES}")
 endif()
 message(STATUS "fa2 stage: ${FA2_STAGE}")
 
+set(FA2_SOURCE_STAGE ${FA2_STAGE})
+if(FA2_STAGE STREQUAL "09_fp16_staging")
+  set(FA2_SOURCE_STAGE 08_subwarp_tiling)
+endif()
+
 add_executable(flashattn
   src/main.cu
   src/naive_attention.cu
   src/flash_attention_v1.cu
-  src/fa2/${FA2_STAGE}.cu
+  src/fa2/${FA2_SOURCE_STAGE}.cu
 )
 
 target_compile_definitions(flashattn PRIVATE FA2_STAGE="${FA2_STAGE}")
+if(FA2_STAGE STREQUAL "09_fp16_staging" OR FA2_STAGE STREQUAL "10_fp16_tensor_cores")
+  target_compile_definitions(flashattn PRIVATE FA2_FP16_INPUTS)
+  set(PYTORCH_CHECK_ARGS --fp16-inputs)
+endif()
+
+if(FA2_STAGE STREQUAL "10_fp16_tensor_cores")
+  target_compile_definitions(flashattn PRIVATE FA2_TENSOR_CORES)
+  list(APPEND PYTORCH_CHECK_ARGS --fp16-weights)
+endif()
 
 target_compile_options(flashattn PRIVATE
   $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo --ptxas-options=-v>
@@ -116,7 +130,7 @@ add_test(NAME correctness COMMAND flashattn --check-only)
 add_test(NAME benchmark_contract
          COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_benchmark.py)
 add_test(NAME pytorch_correctness
-         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/verify_pytorch.py
+         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/verify_pytorch.py ${PYTORCH_CHECK_ARGS}
                  --binary $<TARGET_FILE:flashattn>)
 add_test(NAME library_contract
          COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_library.py
