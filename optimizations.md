@@ -1,19 +1,20 @@
 # flash attention optimizations
 
-this guide follows the cumulative kernels in `src/fa2/`. each accepted file
-starts from the previous one. the tensor-core trial is separate and rejected
-as the default. [the readme](README.md#the-flash-attention-formula) explains
+this guide follows the cumulative kernels in `src/fa2/` and the fp16 stages.
+the original tensor qk prototype is recorded separately from stage 10. [the readme](README.md#the-flash-attention-formula) explains
 the attention formula and online softmax.
 
 quick links: [baseline](#what-already-existed-in-the-baseline) ·
 [latency chart](#latency-progression) ·
 [profile metrics](#profile-metrics) ·
 [accepted changes](#register-residency-and-compile-time-specialization) ·
-[tensor trial](#tensor-core-qk-prototype)
+[tensor trial](#tensor-core-qk-prototype) ·
+[stage 09](#stage-09-fp16-input-staging) · [stage 10](#stage-10-fp16-tensor-cores)
 
 ## how to read the results
 
-- headline shape: fp32, b=4, h=8, n=512, d=64, in both modes.
+- headline shape: b=4, h=8, n=512, d=64, in both modes. stages 09 and 10 use
+  fp16 inputs internally. earlier stages use fp32.
 - headline timings: normal boost, 30 warmups, 100 timed iterations, median of
   three run medians. native runs interleave naive, fa1, and fa2.
 - tables through warp all-reduce use the matched backfill series. base-2 and
@@ -21,9 +22,8 @@ quick links: [baseline](#what-already-existed-in-the-baseline) ·
   paired controls. adjacent tables can therefore have slightly different controls.
 - lower milliseconds mean less time. gflop/s in the readme counts the two
   matrix products while timing the whole attention calculation.
-- profiler counters below come from controlled 900/7001 mhz captures. they
-  explain work done; screenshot durations and estimated speedups are not the
-  normal-boost benchmark results.
+- historical profiler captures include fixed-clock runs. the fp16 captures
+  use normal boost. latency tables use unprofiled cuda-event measurements.
 
 original acceptance runs for some early changes used n=2048 causal. their
 larger-shape counters are labeled below; the headline tables here use n=512.
@@ -41,8 +41,7 @@ their separate results.
 
 blue marks accepted implementations, an outlined point marks the baseline,
 and a red cross marks the rejected tensor trial. the connecting line follows
-implementation order; it is not a fitted performance curve. this same chart
-appears in the readme.
+fp32 implementation order. the readme includes the newer fp16 stages.
 
 ## profile metrics
 
@@ -340,8 +339,79 @@ takes 3.08 times as long.
 are likely contributors. the profiles do not isolate a single cause. fewer
 scalar operations or the presence of hmma instructions do not prove a speedup.
 
-**remaining:** redesign the tensor/shared-memory layout and investigate
-tensor-core pv. neither is implemented or measured. main retains subwarp tiling.
+## stage 09 fp16 input staging
+
+[shared stage 08/09 source](src/fa2/08_subwarp_tiling.cu)
+
+**change:** pack q/k/v to fp16 before attention. the existing kernel keeps the
+same tiles, async copies, fp32 math, and fp32 output. at d=64 and d=128 the
+shared k/v allocation drops from 32 to 16 kib per block.
+
+**why:** smaller inputs reduce the amount of data the kernel needs to move
+and give the next stage packed fp16 values for tensor-core instructions.
+
+| paired windows boost | stage 08, ms | stage 09, ms |
+|---|---:|---:|
+| causal | 0.835 | 0.825 |
+| non-causal | 1.483 | 1.464 |
+
+**proof:** nsight reports 128 registers per thread and about 33% achieved
+occupancy for both stages. tensor activity is zero. the small kernel gain is
+less than the roughly 0.09 ms packing cost for fp32 inputs. cpu and pytorch
+checks use fp16-rounded inputs to measure the arithmetic separately.
+
+![stage 09 nsight compute summary](assets/optimizations/stage09-nsight.png)
+
+## stage 10 fp16 tensor cores
+
+[source](src/fa2/10_fp16_tensor_cores.cu)
+
+**change:** use tensor cores for both qk and pv with fp32 accumulation. scores
+and softmax weights stay in registers between products. the key/value tile
+shrinks from 32 to 16 rows. d=64 uses two k/v buffers and d=128 uses one.
+
+**why:** the earlier qk-only prototype used three tf32 products, wrote its
+scores to shared memory, and left pv on scalar cores. stage 10 uses fp16
+for both products and avoids that intermediate shared-memory transfer.
+
+| paired windows boost | stage 09, ms | stage 10, ms | speedup |
+|---|---:|---:|---:|
+| causal | 0.812 | 0.192 | 4.23× |
+| non-causal | 1.452 | 0.272 | 5.34× |
+| n=1024 d=128 causal | 5.884 | 0.871 | 6.75× |
+| n=1024 d=128 non-causal | 9.530 | 1.714 | 5.56× |
+| n=2048 d=64 causal guard | 11.043 | 1.670 | 6.61× |
+
+the repeated headline and d=128 medians use three alternating runs on ac
+power at normal boost. the causal guard uses the full suite with 10 warmups
+and 20 timed iterations. all seven suite shapes improve. input packing is
+timed separately.
+
+| nsight, n=512 d=64 non-causal | stage 09 | stage 10 |
+|---|---:|---:|
+| registers per thread | 128 | 95 |
+| dynamic shared memory per block | 16 kib | 8 kib |
+| resident block limit from registers | 2 | 5 |
+| achieved occupancy | 32.59% | 36.44% |
+| fp16 tensor pipeline active cycles | 0% | 17.08% |
+| local-memory load/store sectors | 491,352 / 98,304 | 0 / 0 |
+| shared-load bank conflicts | 0 | 6,815,744 |
+
+**proof:** tensor instructions execute in stage 10 and the profiled local
+loads and stores disappear. the smaller blocks increase the resident block
+limit, while achieved occupancy rises by about four percentage points.
+nsight also shows contention on shared loads. the replay clocks differ in
+the screenshots, so the timing table uses separate unprofiled measurements.
+
+![stage 10 nsight compute summary and shared-load findings](assets/optimizations/stage10-nsight.png)
+
+**correctness:** five test targets and eight sanitizer checks pass. rounding
+the softmax weights for pv increases the largest measured pytorch reference
+difference to 0.0004132. stage 10 uses an absolute tolerance of 0.0005,
+while keeping the relative tolerance at 0.001. outputs stay fp32.
+
+the [pytorch 2.5.1 results](README.md#pytorch-251-control) compare stage 10 with
+forced fp32 efficient sdpa and fp16 flashattention on the same gpu in wsl.
 
 ## paper and implementation scope
 

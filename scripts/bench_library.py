@@ -61,8 +61,8 @@ def check_native_row(row, expected_checksum):
     return {name: float(row[name]) for name in ('median_ms', 'min_ms', 'p90_ms')}
 
 
-def time_library(q, k, v, causal, warmup, iterations):
-    with sdpa_kernel(SDPBackend.EFFICIENT_ATTENTION):
+def time_library(q, k, v, causal, warmup, iterations, backend=SDPBackend.EFFICIENT_ATTENTION):
+    with sdpa_kernel(backend):
         for _ in range(warmup):
             functional.scaled_dot_product_attention(q, k, v, is_causal=causal, dropout_p=0.0)
             torch.cuda.synchronize()
