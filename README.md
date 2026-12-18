@@ -83,7 +83,7 @@ avoiding full score and weight matrices in global memory.
 rtx 3060 laptop, b=4 h=8, n=512, d=64 for both modes. normal boost,
 median of three run medians, with 30 warmups and 100 timed iterations per
 implementation in each run. the early stages use fp32. stages 09 and 10 use
-fp16 inputs internally and are shown as a separate paired windows comparison.
+fp16 inputs internally and were measured in paired windows runs.
 
 ![native stage timings and a separate pytorch 2.5.1 comparison](assets/readme/fa2-latency.svg)
 
@@ -106,12 +106,8 @@ trial was slower in both modes.
 | fa2 + base-2 softmax                     | 1.320      | 813.48          | 2.457          | 874.18              |
 | fa2 + subwarp query tiling               | 0.797      | 1347.78         | 1.452          | 1478.95             |
 | fa2 + tensor qk, rejected                | 0.828      | 1296.31         | 1.487          | 1444.32             |
-
-
-| mixed-precision stage, windows | causal, ms | non-causal, ms |
-|---|---:|---:|
-| 09 fp16 staging, fp32 math | 0.812 | 1.452 |
-| 10 fp16 tensor cores, fp32 accumulation | 0.192 | 0.272 |
+| fa2 + fp16 input staging (fp32 math) | 0.812 | 1322.58 | 1.452 | 1479.21 |
+| fa2 + fp16 tensor cores (fp32 accumulation) | 0.192 | 5594.74 | 0.272 | 7904.46 |
 
 stage 10 is 4.23× faster causal and 5.34× faster non-causal than stage 09.
 both use fp32 output and time fp32-to-fp16 conversion separately. stage 08
