@@ -17,12 +17,6 @@
         }                                                                     \
     } while (0)
 
-#define CUDA_CHECK_KERNEL()                                                   \
-    do {                                                                      \
-        CUDA_CHECK(cudaGetLastError());                                       \
-        CUDA_CHECK(cudaDeviceSynchronize());                                  \
-    } while (0)
-
 struct AttnShape {
     int B;
     int H;
@@ -59,18 +53,10 @@ private:
     cudaEvent_t start_, stop_;
 };
 
-inline float median_of(std::vector<float> v) {
-    if (v.empty()) return 0.0f;
-    std::sort(v.begin(), v.end());
-    size_t n = v.size();
-    return (n % 2) ? v[n / 2] : 0.5f * (v[n / 2 - 1] + v[n / 2]);
-}
-
 struct TimeStats {
     float median_ms  = 0.0f;
     float min_ms     = 0.0f;
     float p90_ms     = 0.0f;
-    float spread_pct = 0.0f;   // (p90 - min) / median * 100
 };
 
 inline TimeStats summarize(std::vector<float> v) {
@@ -82,8 +68,6 @@ inline TimeStats summarize(std::vector<float> v) {
     t.min_ms    = v.front();
     const size_t k = (9 * n + 9) / 10 - 1;   // nearest-rank p90, converted to a zero-based index
     t.p90_ms = v[k];
-    if (t.median_ms > 0.0f)
-        t.spread_pct = 100.0f * (t.p90_ms - t.min_ms) / t.median_ms;
     return t;
 }
 
@@ -97,13 +81,11 @@ struct MaxError {
     double max_abs = 0.0;   // largest |a - b|
     double max_rel = 0.0;   // largest |a - b| / max(|b|, eps)
     long long bad  = 0;     // count of elements failing the tolerance
-    long long total = 0;
 };
 
 inline MaxError compare(const float* got, const float* want, long long n,
                         double atol = 1e-4, double rtol = 1e-3) {
     MaxError e;
-    e.total = n;
     for (long long i = 0; i < n; ++i) {
         double a = got[i], b = want[i];
         if (std::isnan(a) || std::isnan(b) || std::isinf(a) != std::isinf(b)) {

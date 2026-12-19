@@ -13,8 +13,6 @@
 #include "reference.h"
 #include "attention.h"
 
-#define SUITE_VERSION "v2"
-
 #ifdef FA2_FP16_INPUTS
 // Pack Q/K/V once for the FP16-input stages before timing attention.
 __global__ void pack_fa2_inputs(const float* q, const float* k, const float* v,
