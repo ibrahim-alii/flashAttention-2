@@ -1,0 +1,325 @@
+{
+  "matched_build_commit": "4e65e3a482e897bb78c9b8f501ec7693f61df505",
+  "compiler": {
+    "cuda": "13.3.73",
+    "msvc": "19.44.35229.0",
+    "target": "sm_86",
+    "configuration": "Release"
+  },
+  "matched_build_patch": "matched-build.patch",
+  "runs": {
+    "00": {
+      "stage": "00_baseline",
+      "timings": "00-timings.csv",
+      "repeat_ranges_ms": {
+        "causal": {
+          "min_ms": 7.99898,
+          "median_ms": 8.14491,
+          "max_ms": 8.17494
+        },
+        "non-causal": {
+          "min_ms": 8.52003,
+          "median_ms": 8.57194,
+          "max_ms": 8.6235
+        }
+      },
+      "timing_binary_sha256": "115b00411eacc106db5b71ae51ea5273fa5990a233f960388875d3db40b05df0",
+      "profile": {
+        "report": "00-profile.ncu-rep",
+        "sha256": "22b97cbffff29eb86b3129a6f7151643e189469ed058a970888a1cd1f8b2a997",
+        "binary_sha256": "9e96d5408de0c5dd810be1d94dfab3d4ee97af43b1055fe1b64cbd3ad71c6856",
+        "capture_checkout": "ac6c95c-dirty",
+        "driver_cuda_banner": "13.3",
+        "mask": "causal",
+        "clocks": "fixed 900/7001 MHz"
+      }
+    },
+    "01": {
+      "stage": "01_register_residency",
+      "timings": "01-timings.csv",
+      "repeat_ranges_ms": {
+        "causal": {
+          "min_ms": 3.54699,
+          "median_ms": 3.6581,
+          "max_ms": 3.69046
+        },
+        "non-causal": {
+          "min_ms": 3.60898,
+          "median_ms": 3.65094,
+          "max_ms": 3.67146
+        }
+      },
+      "timing_binary_sha256": "9a55438af5c7d3fb6b874288d9800f82187d3c4095d2a0d5f0f318b5239a771f",
+      "profile": {
+        "report": "01-profile.ncu-rep",
+        "sha256": "f637197f45e78b6f3b78ed5781a4fa8b2db04436a71e3323fa58bd22195db110",
+        "binary_sha256": "79b4d468d70a7497e074fbe3aced8064ceb49ac53a5e1f55d567499926747036",
+        "capture_checkout": "ac6c95c-dirty",
+        "driver_cuda_banner": "13.3",
+        "mask": "causal",
+        "clocks": "fixed 900/7001 MHz"
+      }
+    },
+    "02": {
+      "stage": "02_online_softmax",
+      "timings": "02-timings.csv",
+      "repeat_ranges_ms": {
+        "causal": {
+          "min_ms": 3.52563,
+          "median_ms": 3.64374,
+          "max_ms": 3.65926
+        },
+        "non-causal": {
+          "min_ms": 3.5799,
+          "median_ms": 3.62291,
+          "max_ms": 3.63467
+        }
+      },
+      "timing_binary_sha256": "03b840373d3bc056089d8090de14205d78f4fac88f5ae36e77bf1bf5bd086fe4",
+      "profile": {
+        "report": "02-profile.ncu-rep",
+        "sha256": "3ee3d5b1e16a3f8987fdd7ad37da4703ae1c3228237f6cd1bf32c63dad4dc064",
+        "binary_sha256": "d571a4f03df69c7befb46258cdb2e55e74b8127f564203741a6e488de0089d30",
+        "capture_checkout": "ac6c95c-dirty",
+        "driver_cuda_banner": "13.3",
+        "mask": "causal",
+        "clocks": "fixed 900/7001 MHz"
+      }
+    },
+    "03": {
+      "stage": "03_register_tiling",
+      "timings": "03-timings.csv",
+      "repeat_ranges_ms": {
+        "causal": {
+          "min_ms": 2.89382,
+          "median_ms": 2.98136,
+          "max_ms": 3.01307
+        },
+        "non-causal": {
+          "min_ms": 3.01458,
+          "median_ms": 3.03514,
+          "max_ms": 3.05442
+        }
+      },
+      "timing_binary_sha256": "12f1b0f7aca10c0ee5393ad9b3f1a792a8007a731af4bc60d7ae6ebfab71a13c",
+      "profile": {
+        "report": "03-profile.ncu-rep",
+        "sha256": "8e99691641a3f88b3ecb81fe2137aa7d0d056f4cad112ee9c282aaa786e125f5",
+        "binary_sha256": "ab9e49c61a0600a13a8414434d54cc8ca5aeb91a99a3771c2ad77d063943da9d",
+        "capture_checkout": "ac6c95c-dirty",
+        "driver_cuda_banner": "13.3",
+        "mask": "causal",
+        "clocks": "fixed 900/7001 MHz"
+      }
+    },
+    "04": {
+      "stage": "04_causal_tile_skipping",
+      "timings": "04-timings.csv",
+      "repeat_ranges_ms": {
+        "causal": {
+          "min_ms": 1.61074,
+          "median_ms": 1.64762,
+          "max_ms": 1.6609
+        },
+        "non-causal": {
+          "min_ms": 3.03139,
+          "median_ms": 3.03616,
+          "max_ms": 3.04896
+        }
+      },
+      "timing_binary_sha256": "b33bc1a43635dabda08489a618a2a490e39127ddf838134ee1debc88eb901fc3",
+      "profile": {
+        "report": "04-profile.ncu-rep",
+        "sha256": "799df594fe1c3f22154d181af4d2e0e77d930f24054873cdbe95d082d49da120",
+        "binary_sha256": "e1ee4c18fb698cecd82658424ccab379ae01a22ef677dc0719cd7dc3c5f9f89c",
+        "capture_checkout": "ac6c95c-dirty",
+        "driver_cuda_banner": "13.3",
+        "mask": "causal",
+        "clocks": "fixed 900/7001 MHz"
+      }
+    },
+    "05": {
+      "stage": "05_double_buffering",
+      "timings": "05-timings.csv",
+      "repeat_ranges_ms": {
+        "causal": {
+          "min_ms": 1.48787,
+          "median_ms": 1.51142,
+          "max_ms": 1.5191
+        },
+        "non-causal": {
+          "min_ms": 2.78667,
+          "median_ms": 2.79806,
+          "max_ms": 2.81955
+        }
+      },
+      "timing_binary_sha256": "81f9906cfd087f7156cc775e1b2aa7cd2488e5561f68744ac895480b2d21a259",
+      "profile": {
+        "report": "05-profile.ncu-rep",
+        "sha256": "2adbba9eff80223a85f693958a85a54e69cd05b626d4703af94eaea500fda143",
+        "binary_sha256": "736906d8330f4cfedff515e3dd5f1936590bd55ef6efba3e63286ab64221b1e1",
+        "capture_checkout": "ac6c95c-dirty",
+        "driver_cuda_banner": "13.3",
+        "mask": "causal",
+        "clocks": "fixed 900/7001 MHz"
+      }
+    },
+    "06": {
+      "stage": "06_warp_all_reduce",
+      "timings": "06-timings.csv",
+      "repeat_ranges_ms": {
+        "causal": {
+          "min_ms": 1.34491,
+          "median_ms": 1.36851,
+          "max_ms": 1.38342
+        },
+        "non-causal": {
+          "min_ms": 2.50258,
+          "median_ms": 2.5159,
+          "max_ms": 2.5231
+        }
+      },
+      "timing_binary_sha256": "e660373542db9d32807026f41679c1738b84ee694c524e6c3e91296de736c401",
+      "profile": {
+        "report": "06-profile.ncu-rep",
+        "sha256": "1018006890315791391ef62a388046fd8f0a1485da485d5f849e5dc367ab135c",
+        "binary_sha256": "384bb314bbbe97650bacb6d199b8a06a2a7b1ac3eeb93e3392c6f08110784164",
+        "capture_checkout": "ac6c95c-dirty",
+        "driver_cuda_banner": "13.3",
+        "mask": "causal",
+        "clocks": "fixed 900/7001 MHz"
+      }
+    },
+    "07": {
+      "stage": "07_base2_softmax",
+      "timings": "07-timings.csv",
+      "repeat_ranges_ms": {
+        "causal": {
+          "min_ms": 1.3143,
+          "median_ms": 1.3547,
+          "max_ms": 1.35475
+        },
+        "non-causal": {
+          "min_ms": 2.4729,
+          "median_ms": 2.48216,
+          "max_ms": 2.48627
+        }
+      },
+      "timing_binary_sha256": "bc5cf9da7d3c3737a198b8b70188cc79eec22874fa987c7625869c42bb28922a",
+      "profile": {
+        "report": "07-profile.ncu-rep",
+        "sha256": "a1dcde04f56e9267619e2ccd9deb8c703e463c3578533dcf4d514ab66a130f37",
+        "binary_sha256": "c735ea0b239889ebbf979b8dfc429d1bbeb5ad0d15d54840d04f09685e285f47",
+        "capture_checkout": "8638499-dirty",
+        "driver_cuda_banner": "13.3",
+        "mask": "non-causal",
+        "clocks": "fixed 900/7001 MHz"
+      }
+    },
+    "08": {
+      "stage": "08_subwarp_tiling",
+      "timings": "08-timings.csv",
+      "repeat_ranges_ms": {
+        "causal": {
+          "min_ms": 0.79307,
+          "median_ms": 0.81238,
+          "max_ms": 0.82571
+        },
+        "non-causal": {
+          "min_ms": 1.46227,
+          "median_ms": 1.46534,
+          "max_ms": 1.47094
+        }
+      },
+      "timing_binary_sha256": "dfe3f17ddabc6f1f363df92473ed9c75b4c71a1c67c162b46dabae858bb4cb3e",
+      "profile": {
+        "report": "08-profile.ncu-rep",
+        "sha256": "11038e6d10acf80de1fa5afb889f3cd632749bdbc71ce1aaaab14dfa0e3a1d30",
+        "binary_sha256": "6ec38eeb69942c4f1692dd1e35539886f6835569223ed48466da5af3ae9de62a",
+        "capture_checkout": "33c263c-dirty",
+        "driver_cuda_banner": "13.3",
+        "mask": "non-causal",
+        "clocks": "fixed 900/7001 MHz"
+      }
+    },
+    "09": {
+      "stage": "09_fp16_staging",
+      "timings": "09-timings.csv",
+      "repeat_ranges_ms": {
+        "causal": {
+          "min_ms": 0.79155,
+          "median_ms": 0.80384,
+          "max_ms": 0.81459
+        },
+        "non-causal": {
+          "min_ms": 1.44075,
+          "median_ms": 1.44282,
+          "max_ms": 1.45094
+        }
+      },
+      "timing_binary_sha256": "0757e8f595eff61cf9ed4fc24cc7a59df7c50d6c878c6947fd26b2632150d007",
+      "profile": {
+        "report": "09-profile.ncu-rep",
+        "sha256": "a2c63c77f623657bacfdd51e7d829786c5f0fdee1250f751a42b723d592668bc",
+        "binary_sha256": "bdb927542a77765b5f62dd9004fdeda8229904049485345d466a0640a650b885",
+        "capture_checkout": "b6b5927-dirty",
+        "driver_cuda_banner": "13.4",
+        "mask": "non-causal",
+        "clocks": "normal boost"
+      }
+    },
+    "10": {
+      "stage": "10_fp16_tensor_cores",
+      "timings": "10-timings.csv",
+      "repeat_ranges_ms": {
+        "causal": {
+          "min_ms": 0.15806,
+          "median_ms": 0.16325,
+          "max_ms": 0.17302
+        },
+        "non-causal": {
+          "min_ms": 0.24299,
+          "median_ms": 0.24365,
+          "max_ms": 0.2452
+        }
+      },
+      "timing_binary_sha256": "9cfe2cc3d01b37b3df030cbd31f51343fad9f021b8d4c8ce5e847345577c18cb",
+      "profile": {
+        "report": "10-profile.ncu-rep",
+        "sha256": "5102cedca74db2e015ab1e0460e25d84043349a47b91987880ef97571b918283",
+        "binary_sha256": "f26d1f01a9ab06a4ae1b251df0e5160074ad27bebfda891947362da3f1c72a90",
+        "capture_checkout": "b6b5927-dirty",
+        "driver_cuda_banner": "13.4",
+        "mask": "non-causal",
+        "clocks": "normal boost"
+      }
+    },
+    "qk-prototype": {
+      "stage": "09_tensor_cores",
+      "timings": "qk-prototype-timings.csv",
+      "repeat_ranges_ms": {
+        "causal": {
+          "min_ms": 0.82723,
+          "median_ms": 0.8283,
+          "max_ms": 0.83794
+        },
+        "non-causal": {
+          "min_ms": 1.47917,
+          "median_ms": 1.48685,
+          "max_ms": 1.50413
+        }
+      },
+      "timing_build_commit": "693556429787ff31c3bfcb9f8c3215112905fa93",
+      "timing_binary_sha256": "2a079206fc36bf13ebae6cb95d842085828c800d970deb564a90de0503b6b9cb",
+      "profile": {
+        "report": "qk-prototype-profile.ncu-rep",
+        "sha256": "0a94e14b12e8717797e7a2c02a6003c57d0aad95a987cea23b67feec6ac9f2d8",
+        "binary_sha256": "2a079206fc36bf13ebae6cb95d842085828c800d970deb564a90de0503b6b9cb",
+        "capture_checkout": "6935564",
+        "driver_cuda_banner": "13.3",
+        "mask": "non-causal",
+        "clocks": "fixed 900/7001 MHz"
+      }
+    }
+  }
+}

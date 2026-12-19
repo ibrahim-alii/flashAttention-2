@@ -66,26 +66,21 @@ denominator, and weighted-value sum. if the maximum changes, rescale the
 previous sums before merging the next tile. normalize once at the end,
 avoiding full score and weight matrices in global memory.
 
-<p align="center">
-
-  <img src="assets/readme/tiling.png" alt="tiled flash attention dataflow between global memory and on-chip memory" width="500" />
-
-</p>
-
-<p align="center">
-
-  tiled attention dataflow. the fa2 kernels here assign each block its own query tile and stream k/v through it.
-
-</p>
+```mermaid
+flowchart LR
+    load["load a key and value tile"] --> score["compute query-key scores"]
+    score --> update["update softmax and weighted values"]
+    update --> remaining{"more tiles?"}
+    remaining -->|yes| load
+    remaining -->|no| output["normalize and write output"]
+```
 
 ## results
 
-rtx 3060 laptop gpu on windows, plugged in at normal boost. every stage uses
-b=4, h=8, n=512, d=64 and the same 30 warmups and 100 timed iterations for
-both masks. values are the median of three runs with varied stage order.
-stages 09 and 10 pack the inputs to fp16. earlier stages use fp32.
+rtx 3060 laptop gpu on windows at normal boost, with 4 batches, 8 heads,
+512 tokens, and head size 64.
 
-![native stage timings and a separate pytorch 2.5.1 comparison](assets/readme/fa2-latency.svg)
+![causal and non-causal fa2 latency and effective gflop/s for each optimization](assets/readme/fa2-latency.svg)
 
 | implementation | causal, ms | causal, gflop/s | non-causal, ms | non-causal, gflop/s |
 |---|---:|---:|---:|---:|
@@ -103,25 +98,14 @@ stages 09 and 10 pack the inputs to fp16. earlier stages use fp32.
 | fa2 + fp16 input staging (fp32 math) | 0.804 | 1335.77 | 1.443 | 1488.40 |
 | fa2 + fp16 tensor cores (fp32 accumulation) | 0.163 | 6577.37 | 0.244 | 8813.88 |
 
-stage 10 is 4.92× faster for causal attention and 5.92× faster for non-causal
-attention than stage 09. both use fp32 output. stage 10 is the default build.
-
-every native row uses the same windows toolchain, seeded input fixtures, and
-cuda-event timing. each run rotates naive attention, fa1, and fa2. the naive
-and fa1 rows use the runs with the stage 00 fa2 baseline. core clocks vary
-at normal boost. earlier before/after experiments and the rejected tensor qk
-prototype are in the [optimization guide](optimizations.md).
-
-effective gflop/s uses the two matrix-product operation counts divided by total
-attention time, including softmax and reductions. causal uses half the dense
-count. native timings exclude allocation, host/device copies, and fp16 packing.
+timings cover the attention kernels and exclude allocation, host/device
+transfers, and fp16 input packing. see the
+[measurement notes](optimizations.md#how-to-read-the-results) for the full setup.
 
 ### pytorch 2.5.1 control
 
-the lower panel compares all three implementations in wsl2 on the same
-rtx 3060 laptop gpu, on ac power at normal boost. each headline uses 30
-warmups and 100 timed iterations per run, with cuda events and the median
-of three alternating runs. use this table for the head-to-head pytorch comparison.
+this head-to-head comparison runs all three implementations under wsl2 on
+the same gpu, using the same input fixtures and timing settings.
 
 | implementation | causal, ms | non-causal, ms |
 |---|---:|---:|
@@ -129,9 +113,9 @@ of three alternating runs. use this table for the head-to-head pytorch compariso
 | pytorch efficient sdpa (fp32) | 0.429 | 0.700 |
 | pytorch flashattention (fp16) | 0.100 | 0.134 |
 
-memory-efficient sdpa uses fp32 with tf32 disabled. stage 10 and flashattention
-consume the same fp16-rounded inputs. stage 10 writes fp32 output, and
-flashattention writes fp16 output. the benchmark checks outputs against math
+memory-efficient sdpa uses fp32 with tf32 disabled. both fp16 paths receive
+the same rounded inputs. this project's output is fp32, and pytorch
+flashattention's output is fp16. the benchmark checks outputs against math
 sdpa before timing and measures attention after input conversion. [benchmark script](scripts/bench_pytorch25.py)
 
 ## optimizations
@@ -171,8 +155,8 @@ forward-only attention in cuda c++17, with naive, fa1, and fa2 implementations.
 the default fa2 stage uses fp16 tensor cores with fp32 accumulation and output.
 it supports d=32/64/128, multi-head inputs, causal and non-causal attention,
 and partial tiles. backward attention, dropout, attention bias, and native
-fp16/bf16 input interfaces are outside the current scope. stages 09 and 10 pack
-the fp32 inputs to fp16 internally.
+fp16/bf16 input interfaces are outside the current scope. the tensor-core
+kernel packs fp32 inputs to fp16 internally.
 
 use visual studio 2022 build tools, the windows sdk, the cuda toolkit, and an
 nvidia gpu. run from developer powershell. tests require cuda-enabled pytorch

@@ -1,0 +1,19 @@
+kernel,B,H,N,d,causal,dtype,warmup_iters,benchmark_iters,median_ms,min_ms,p90_ms,gflops,max_abs_error,max_rel_error,checksum,gpu,cuda_version,git_commit,label
+naive,4,8,512,64,1,fp32,30,100,4.26086,4.23014,4.44518,252.00,NA,NA,-2.497810e+05,"NVIDIA GeForce RTX 3060 Laptop GPU",13.4,4e65e3a-dirty,01-causal-1
+flash_v1,4,8,512,64,1,fp32,30,100,17.58598,17.47661,17.91693,61.06,NA,NA,-2.497810e+05,"NVIDIA GeForce RTX 3060 Laptop GPU",13.4,4e65e3a-dirty,01-causal-1
+flash_v2,4,8,512,64,1,fp32,30,100,3.54699,3.50618,3.69232,302.72,NA,NA,-2.497810e+05,"NVIDIA GeForce RTX 3060 Laptop GPU",13.4,4e65e3a-dirty,01-causal-1
+naive,4,8,512,64,1,fp32,30,100,4.52045,4.31398,4.88038,237.53,NA,NA,-2.497810e+05,"NVIDIA GeForce RTX 3060 Laptop GPU",13.4,4e65e3a-dirty,01-causal-2
+flash_v1,4,8,512,64,1,fp32,30,100,18.89262,17.83296,19.84922,56.83,NA,NA,-2.497810e+05,"NVIDIA GeForce RTX 3060 Laptop GPU",13.4,4e65e3a-dirty,01-causal-2
+flash_v2,4,8,512,64,1,fp32,30,100,3.69046,3.57152,3.82944,290.95,NA,NA,-2.497810e+05,"NVIDIA GeForce RTX 3060 Laptop GPU",13.4,4e65e3a-dirty,01-causal-2
+naive,4,8,512,64,1,fp32,30,100,4.43682,4.29968,4.80861,242.01,NA,NA,-2.497810e+05,"NVIDIA GeForce RTX 3060 Laptop GPU",13.4,4e65e3a-dirty,01-causal-3
+flash_v1,4,8,512,64,1,fp32,30,100,18.64141,17.74592,19.35053,57.60,NA,NA,-2.497810e+05,"NVIDIA GeForce RTX 3060 Laptop GPU",13.4,4e65e3a-dirty,01-causal-3
+flash_v2,4,8,512,64,1,fp32,30,100,3.65810,3.56147,3.77344,293.52,NA,NA,-2.497810e+05,"NVIDIA GeForce RTX 3060 Laptop GPU",13.4,4e65e3a-dirty,01-causal-3
+naive,4,8,512,64,0,fp32,30,100,6.88827,6.85846,7.02464,311.76,NA,NA,-4.643620e+05,"NVIDIA GeForce RTX 3060 Laptop GPU",13.4,4e65e3a-dirty,01-non-causal-1
+flash_v1,4,8,512,64,0,fp32,30,100,34.19289,34.11661,35.20307,62.80,NA,NA,-4.643620e+05,"NVIDIA GeForce RTX 3060 Laptop GPU",13.4,4e65e3a-dirty,01-non-causal-1
+flash_v2,4,8,512,64,0,fp32,30,100,3.60898,3.57683,3.72634,595.04,NA,NA,-4.643620e+05,"NVIDIA GeForce RTX 3060 Laptop GPU",13.4,4e65e3a-dirty,01-non-causal-1
+naive,4,8,512,64,0,fp32,30,100,6.95296,6.93434,7.11885,308.86,NA,NA,-4.643620e+05,"NVIDIA GeForce RTX 3060 Laptop GPU",13.4,4e65e3a-dirty,01-non-causal-2
+flash_v1,4,8,512,64,0,fp32,30,100,34.57789,34.46272,35.71098,62.11,NA,NA,-4.643620e+05,"NVIDIA GeForce RTX 3060 Laptop GPU",13.4,4e65e3a-dirty,01-non-causal-2
+flash_v2,4,8,512,64,0,fp32,30,100,3.65094,3.62701,3.73555,588.20,NA,NA,-4.643620e+05,"NVIDIA GeForce RTX 3060 Laptop GPU",13.4,4e65e3a-dirty,01-non-causal-2
+naive,4,8,512,64,0,fp32,30,100,7.15453,6.94682,7.31034,300.16,NA,NA,-4.643620e+05,"NVIDIA GeForce RTX 3060 Laptop GPU",13.4,4e65e3a-dirty,01-non-causal-3
+flash_v1,4,8,512,64,0,fp32,30,100,35.10986,34.61101,37.16301,61.16,NA,NA,-4.643620e+05,"NVIDIA GeForce RTX 3060 Laptop GPU",13.4,4e65e3a-dirty,01-non-causal-3
+flash_v2,4,8,512,64,0,fp32,30,100,3.67146,3.63008,3.75501,584.91,NA,NA,-4.643620e+05,"NVIDIA GeForce RTX 3060 Laptop GPU",13.4,4e65e3a-dirty,01-non-causal-3

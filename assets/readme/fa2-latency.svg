@@ -1,150 +1,171 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="780" height="679" viewBox="0 0 780 679" role="img" aria-labelledby="title desc">
-  <title id="title">fa2 latency by optimization</title>
-  <desc id="desc">Native causal and non-causal latency for the progressive fp32 and fp16 stages, followed by a separate PyTorch 2.5.1 comparison in WSL2.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="565" viewBox="0 0 940 565" role="img" aria-labelledby="title desc">
+  <title id="title">fa2 latency and throughput</title>
+  <desc id="desc">Two aligned panels compare causal and non-causal kernel latency in milliseconds and effective throughput in gflop/s for all eleven native Windows FA2 stages. See the README table for exact values.</desc>
   <style>
     text { font-family: system-ui, sans-serif; fill: #182536; }
     .title { font-size: 25px; font-weight: 700; }
-    .heading { font-size: 15px; font-weight: 700; }
-    .label { font-size: 15px; }
-    .value { font-size: 14px; font-variant-numeric: tabular-nums; }
-    .tick { font-size: 13px; fill: #526071; text-anchor: middle; }
-    .grid { stroke: #dce4ed; }
-    .zero { stroke: #a8b7c8; }
-    .bar { fill: #4077ad; }
-    .baseline { fill: #697c91; }
-    .accepted { fill: #17644e; }
-    .flash-reference { fill: #7c5699; }
-    .emphasis { font-weight: 700; }
+    .heading { font-size: 16px; font-weight: 700; }
+    .label { font-size: 14px; }
+    .value { font-size: 12px; font-variant-numeric: tabular-nums; }
+    .tick { font-size: 12px; fill: #526071; text-anchor: middle; }
+    .rule { stroke: #dce4ed; }
+    .causal { fill: #215da8; }
+    .non-causal { fill: #147664; }
   </style>
-  <rect x="0.5" y="0.5" width="779" height="678" rx="15" fill="#fcfdff" stroke="#d5dfe9"/>
-  <text x="24" y="40" class="title">fa2 latency by optimization</text>
-  <text x="24" y="78" class="heading">cumulative implementation</text>
-  <rect x="12" y="436" width="756" height="32" rx="5" fill="#e8f4ee"/>
-  <text x="280" y="78" class="heading">causal latency (ms)</text>
-  <path d="M 280 93 V 507" class="zero"/>
-  <text x="280" y="522" class="tick">0</text>
-  <path d="M 323 93 V 507" class="grid"/>
-  <text x="323" y="522" class="tick">2</text>
-  <path d="M 366 93 V 507" class="grid"/>
-  <text x="366" y="522" class="tick">4</text>
-  <path d="M 409 93 V 507" class="grid"/>
-  <text x="409" y="522" class="tick">6</text>
-  <path d="M 452 93 V 507" class="grid"/>
-  <text x="452" y="522" class="tick">8</text>
-  <path d="M 495 93 V 507" class="grid"/>
-  <text x="495" y="522" class="tick">10</text>
-  <text x="530" y="78" class="heading">non-causal latency (ms)</text>
-  <path d="M 530 93 V 507" class="zero"/>
-  <text x="530" y="522" class="tick">0</text>
-  <path d="M 573 93 V 507" class="grid"/>
-  <text x="573" y="522" class="tick">2</text>
-  <path d="M 616 93 V 507" class="grid"/>
-  <text x="616" y="522" class="tick">4</text>
-  <path d="M 659 93 V 507" class="grid"/>
-  <text x="659" y="522" class="tick">6</text>
-  <path d="M 702 93 V 507" class="grid"/>
-  <text x="702" y="522" class="tick">8</text>
-  <path d="M 745 93 V 507" class="grid"/>
-  <text x="745" y="522" class="tick">10</text>
-  <g>
-    <text x="24" y="119" class="label">baseline</text>
-    <rect x="280" y="107" width="175.116" height="14" rx="2" class="baseline"/>
-    <text x="463.116" y="119" class="value">8.145</text>
-    <rect x="530" y="107" width="184.297" height="14" rx="2" class="baseline"/>
-    <text x="722.297" y="119" class="value">8.572</text>
+  <rect x="0.5" y="0.5" width="939" height="564" rx="14" fill="#fcfdff" stroke="#d5dfe9"/>
+  <text x="24" y="39" class="title">fa2 latency and throughput</text>
+  <rect x="712" y="27" width="12" height="12" rx="2" class="causal"/>
+  <text x="732" y="38" class="label">causal</text>
+  <rect x="801" y="27" width="12" height="12" rx="2" class="non-causal"/>
+  <text x="821" y="38" class="label">non-causal</text>
+  <text x="24" y="80" class="heading">optimization</text>
+  <text x="256" y="80" class="heading">latency (ms)</text>
+  <text x="601" y="80" class="heading">effective throughput (gflop/s)</text>
+  <rect x="15" y="497" width="910" height="38" rx="5" fill="#eaf0f7"/>
+  <line x1="573" y1="62" x2="573" y2="535" class="rule"/>
+  <path d="M 256 98 V 536" class="rule"/>
+  <text x="256" y="554" class="tick">0</text>
+  <path d="M 308 98 V 536" class="rule"/>
+  <text x="308" y="554" class="tick">2</text>
+  <path d="M 360 98 V 536" class="rule"/>
+  <text x="360" y="554" class="tick">4</text>
+  <path d="M 412 98 V 536" class="rule"/>
+  <text x="412" y="554" class="tick">6</text>
+  <path d="M 464 98 V 536" class="rule"/>
+  <text x="464" y="554" class="tick">8</text>
+  <path d="M 516 98 V 536" class="rule"/>
+  <text x="516" y="554" class="tick">10</text>
+  <path d="M 601 98 V 536" class="rule"/>
+  <text x="601" y="554" class="tick">0</text>
+  <path d="M 653 98 V 536" class="rule"/>
+  <text x="653" y="554" class="tick">2k</text>
+  <path d="M 705 98 V 536" class="rule"/>
+  <text x="705" y="554" class="tick">4k</text>
+  <path d="M 757 98 V 536" class="rule"/>
+  <text x="757" y="554" class="tick">6k</text>
+  <path d="M 809 98 V 536" class="rule"/>
+  <text x="809" y="554" class="tick">8k</text>
+  <path d="M 861 98 V 536" class="rule"/>
+  <text x="861" y="554" class="tick">10k</text>
+  <g aria-label="baseline">
+    <text x="24" y="121" class="label">baseline</text>
+    <rect x="256" y="104" width="211.77" height="9" rx="2" class="causal"/>
+    <text x="473.77" y="113" class="value">8.145</text>
+    <rect x="601" y="104" width="3.43" height="9" rx="2" class="causal"/>
+    <text x="610.43" y="113" class="value">132</text>
+    <rect x="256" y="118" width="222.87" height="9" rx="2" class="non-causal"/>
+    <text x="484.87" y="127" class="value">8.572</text>
+    <rect x="601" y="118" width="6.51" height="9" rx="2" class="non-causal"/>
+    <text x="613.51" y="127" class="value">251</text>
   </g>
-  <g>
-    <text x="24" y="153" class="label">register residency</text>
-    <rect x="280" y="141" width="78.649" height="14" rx="2" class="bar"/>
-    <text x="366.649" y="153" class="value">3.658</text>
-    <rect x="530" y="141" width="78.495" height="14" rx="2" class="bar"/>
-    <text x="616.495" y="153" class="value">3.651</text>
+  <g aria-label="register residency">
+    <text x="24" y="161" class="label">register residency</text>
+    <rect x="256" y="144" width="95.11" height="9" rx="2" class="causal"/>
+    <text x="357.11" y="153" class="value">3.658</text>
+    <rect x="601" y="144" width="7.63" height="9" rx="2" class="causal"/>
+    <text x="614.63" y="153" class="value">294</text>
+    <rect x="256" y="158" width="94.92" height="9" rx="2" class="non-causal"/>
+    <text x="356.92" y="167" class="value">3.651</text>
+    <rect x="601" y="158" width="15.29" height="9" rx="2" class="non-causal"/>
+    <text x="622.29" y="167" class="value">588</text>
   </g>
-  <g>
-    <text x="24" y="187" class="label">online-softmax update</text>
-    <rect x="280" y="175" width="78.340" height="14" rx="2" class="bar"/>
-    <text x="366.340" y="187" class="value">3.644</text>
-    <rect x="530" y="175" width="77.893" height="14" rx="2" class="bar"/>
-    <text x="615.893" y="187" class="value">3.623</text>
+  <g aria-label="online softmax">
+    <text x="24" y="201" class="label">online softmax</text>
+    <rect x="256" y="184" width="94.74" height="9" rx="2" class="causal"/>
+    <text x="356.74" y="193" class="value">3.644</text>
+    <rect x="601" y="184" width="7.66" height="9" rx="2" class="causal"/>
+    <text x="614.66" y="193" class="value">295</text>
+    <rect x="256" y="198" width="94.20" height="9" rx="2" class="non-causal"/>
+    <text x="356.20" y="207" class="value">3.623</text>
+    <rect x="601" y="198" width="15.41" height="9" rx="2" class="non-causal"/>
+    <text x="622.41" y="207" class="value">593</text>
   </g>
-  <g>
-    <text x="24" y="221" class="label">register tiling</text>
-    <rect x="280" y="209" width="64.099" height="14" rx="2" class="bar"/>
-    <text x="352.099" y="221" class="value">2.981</text>
-    <rect x="530" y="209" width="65.256" height="14" rx="2" class="bar"/>
-    <text x="603.256" y="221" class="value">3.035</text>
+  <g aria-label="register tiling">
+    <text x="24" y="241" class="label">register tiling</text>
+    <rect x="256" y="224" width="77.52" height="9" rx="2" class="causal"/>
+    <text x="339.52" y="233" class="value">2.981</text>
+    <rect x="601" y="224" width="9.36" height="9" rx="2" class="causal"/>
+    <text x="616.36" y="233" class="value">360</text>
+    <rect x="256" y="238" width="78.91" height="9" rx="2" class="non-causal"/>
+    <text x="340.91" y="247" class="value">3.035</text>
+    <rect x="601" y="238" width="18.40" height="9" rx="2" class="non-causal"/>
+    <text x="625.40" y="247" class="value">708</text>
   </g>
-  <g>
-    <text x="24" y="255" class="label">causal tile skipping</text>
-    <rect x="280" y="243" width="35.424" height="14" rx="2" class="bar"/>
-    <text x="323.424" y="255" class="value">1.648</text>
-    <rect x="530" y="243" width="65.277" height="14" rx="2" class="bar"/>
-    <text x="603.277" y="255" class="value">3.036</text>
+  <g aria-label="causal tile skipping">
+    <text x="24" y="281" class="label">causal tile skipping</text>
+    <rect x="256" y="264" width="42.84" height="9" rx="2" class="causal"/>
+    <text x="304.84" y="273" class="value">1.648</text>
+    <rect x="601" y="264" width="16.94" height="9" rx="2" class="causal"/>
+    <text x="623.94" y="273" class="value">652</text>
+    <rect x="256" y="278" width="78.94" height="9" rx="2" class="non-causal"/>
+    <text x="340.94" y="287" class="value">3.036</text>
+    <rect x="601" y="278" width="18.39" height="9" rx="2" class="non-causal"/>
+    <text x="625.39" y="287" class="value">707</text>
   </g>
-  <g>
-    <text x="24" y="289" class="label">async k/v + double buffering</text>
-    <rect x="280" y="277" width="32.496" height="14" rx="2" class="bar"/>
-    <text x="320.496" y="289" class="value">1.511</text>
-    <rect x="530" y="277" width="60.158" height="14" rx="2" class="bar"/>
-    <text x="598.158" y="289" class="value">2.798</text>
+  <g aria-label="async k/v + double buffering">
+    <text x="24" y="321" class="label">async k/v + double buffering</text>
+    <rect x="256" y="304" width="39.30" height="9" rx="2" class="causal"/>
+    <text x="301.30" y="313" class="value">1.511</text>
+    <rect x="601" y="304" width="18.47" height="9" rx="2" class="causal"/>
+    <text x="625.47" y="313" class="value">710</text>
+    <rect x="256" y="318" width="72.75" height="9" rx="2" class="non-causal"/>
+    <text x="334.75" y="327" class="value">2.798</text>
+    <rect x="601" y="318" width="19.95" height="9" rx="2" class="non-causal"/>
+    <text x="626.95" y="327" class="value">767</text>
   </g>
-  <g>
-    <text x="24" y="323" class="label">warp all-reduce</text>
-    <rect x="280" y="311" width="29.423" height="14" rx="2" class="bar"/>
-    <text x="317.423" y="323" class="value">1.369</text>
-    <rect x="530" y="311" width="54.092" height="14" rx="2" class="bar"/>
-    <text x="592.092" y="323" class="value">2.516</text>
+  <g aria-label="warp all-reduce">
+    <text x="24" y="361" class="label">warp all-reduce</text>
+    <rect x="256" y="344" width="35.58" height="9" rx="2" class="causal"/>
+    <text x="297.58" y="353" class="value">1.369</text>
+    <rect x="601" y="344" width="20.40" height="9" rx="2" class="causal"/>
+    <text x="627.40" y="353" class="value">785</text>
+    <rect x="256" y="358" width="65.41" height="9" rx="2" class="non-causal"/>
+    <text x="327.41" y="367" class="value">2.516</text>
+    <rect x="601" y="358" width="22.19" height="9" rx="2" class="non-causal"/>
+    <text x="629.19" y="367" class="value">854</text>
   </g>
-  <g>
-    <text x="24" y="357" class="label">base-2 softmax</text>
-    <rect x="280" y="345" width="29.126" height="14" rx="2" class="bar"/>
-    <text x="317.126" y="357" class="value">1.355</text>
-    <rect x="530" y="345" width="53.366" height="14" rx="2" class="bar"/>
-    <text x="591.366" y="357" class="value">2.482</text>
+  <g aria-label="base-2 softmax">
+    <text x="24" y="401" class="label">base-2 softmax</text>
+    <rect x="256" y="384" width="35.22" height="9" rx="2" class="causal"/>
+    <text x="297.22" y="393" class="value">1.355</text>
+    <rect x="601" y="384" width="20.61" height="9" rx="2" class="causal"/>
+    <text x="627.61" y="393" class="value">793</text>
+    <rect x="256" y="398" width="64.54" height="9" rx="2" class="non-causal"/>
+    <text x="326.54" y="407" class="value">2.482</text>
+    <rect x="601" y="398" width="22.49" height="9" rx="2" class="non-causal"/>
+    <text x="629.49" y="407" class="value">865</text>
   </g>
-  <g>
-    <text x="24" y="391" class="label">subwarp query tiling</text>
-    <rect x="280" y="379" width="17.466" height="14" rx="2" class="bar"/>
-    <text x="305.466" y="391" class="value">0.812</text>
-    <rect x="530" y="379" width="31.505" height="14" rx="2" class="bar"/>
-    <text x="569.505" y="391" class="value">1.465</text>
+  <g aria-label="subwarp query tiling">
+    <text x="24" y="441" class="label">subwarp query tiling</text>
+    <rect x="256" y="424" width="21.12" height="9" rx="2" class="causal"/>
+    <text x="283.12" y="433" class="value">0.812</text>
+    <rect x="601" y="424" width="34.36" height="9" rx="2" class="causal"/>
+    <text x="641.36" y="433" class="value">1,322</text>
+    <rect x="256" y="438" width="38.10" height="9" rx="2" class="non-causal"/>
+    <text x="300.10" y="447" class="value">1.465</text>
+    <rect x="601" y="438" width="38.10" height="9" rx="2" class="non-causal"/>
+    <text x="645.10" y="447" class="value">1,466</text>
   </g>
-  <g>
-    <text x="24" y="425" class="label">09 fp16 staging</text>
-    <rect x="280" y="413" width="17.283" height="14" rx="2" class="bar"/>
-    <text x="305.283" y="425" class="value">0.804</text>
-    <rect x="530" y="413" width="31.021" height="14" rx="2" class="bar"/>
-    <text x="569.021" y="425" class="value">1.443</text>
+  <g aria-label="fp16 input staging">
+    <text x="24" y="481" class="label">fp16 input staging</text>
+    <rect x="256" y="464" width="20.90" height="9" rx="2" class="causal"/>
+    <text x="282.90" y="473" class="value">0.804</text>
+    <rect x="601" y="464" width="34.73" height="9" rx="2" class="causal"/>
+    <text x="641.73" y="473" class="value">1,336</text>
+    <rect x="256" y="478" width="37.51" height="9" rx="2" class="non-causal"/>
+    <text x="299.51" y="487" class="value">1.443</text>
+    <rect x="601" y="478" width="38.70" height="9" rx="2" class="non-causal"/>
+    <text x="645.70" y="487" class="value">1,488</text>
   </g>
-  <g>
-    <text x="24" y="459" class="label">10 fp16 tensor cores</text>
-    <rect x="280" y="447" width="3.510" height="14" rx="2" class="accepted"/>
-    <text x="291.510" y="459" class="value">0.163</text>
-    <rect x="530" y="447" width="5.238" height="14" rx="2" class="accepted"/>
-    <text x="543.238" y="459" class="value">0.244</text>
-  </g>
-  <path d="M 24 537 H 756" class="grid"/>
-  <text x="24" y="561" class="heading">pytorch 2.5.1 library control (wsl2)</text>
-  <path d="M 280 573 V 663 M 530 573 V 663" class="zero"/>
-  <g>
-    <text x="24" y="590" class="label">stage 10 tensor cores (fp16)</text>
-    <rect x="280" y="578" width="3.060" height="14" rx="2" class="accepted"/>
-    <text x="291.060" y="590" class="value">0.142</text>
-    <rect x="530" y="578" width="4.576" height="14" rx="2" class="accepted"/>
-    <text x="542.576" y="590" class="value">0.213</text>
-  </g>
-  <g>
-    <text x="24" y="625" class="label">pytorch efficient sdpa (fp32)</text>
-    <rect x="280" y="613" width="9.225" height="14" rx="2" class="bar"/>
-    <text x="297.225" y="625" class="value">0.429</text>
-    <rect x="530" y="613" width="15.059" height="14" rx="2" class="bar"/>
-    <text x="553.059" y="625" class="value">0.700</text>
-  </g>
-  <g>
-    <text x="24" y="660" class="label">pytorch flashattention (fp16)</text>
-    <rect x="280" y="648" width="2.144" height="14" rx="2" class="flash-reference"/>
-    <text x="290.144" y="660" class="value">0.100</text>
-    <rect x="530" y="648" width="2.880" height="14" rx="2" class="flash-reference"/>
-    <text x="540.880" y="660" class="value">0.134</text>
+  <g aria-label="fp16 tensor cores">
+    <text x="24" y="521" class="label">fp16 tensor cores</text>
+    <rect x="256" y="504" width="4.24" height="9" rx="2" class="causal"/>
+    <text x="266.24" y="513" class="value">0.163</text>
+    <rect x="601" y="504" width="171.01" height="9" rx="2" class="causal"/>
+    <text x="778.01" y="513" class="value">6,577</text>
+    <rect x="256" y="518" width="6.33" height="9" rx="2" class="non-causal"/>
+    <text x="268.33" y="527" class="value">0.244</text>
+    <rect x="601" y="518" width="229.16" height="9" rx="2" class="non-causal"/>
+    <text x="836.16" y="527" class="value">8,814</text>
   </g>
 </svg>

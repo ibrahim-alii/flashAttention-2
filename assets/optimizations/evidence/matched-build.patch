@@ -1,0 +1,121 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 431a0de..e1260f6 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -9,7 +9,7 @@ project(flashattn LANGUAGES CUDA)
+ set(CMAKE_CUDA_STANDARD 17)
+ set(CMAKE_CUDA_STANDARD_REQUIRED ON)
+
+-set(FA2_STAGE "08_subwarp_tiling" CACHE STRING "Cumulative fa2 implementation")
++set(FA2_STAGE "10_fp16_tensor_cores" CACHE STRING "Cumulative fa2 implementation")
+ set(FA2_STAGES 00_baseline 01_register_residency 02_online_softmax 03_register_tiling 04_causal_tile_skipping 05_double_buffering 06_warp_all_reduce 07_base2_softmax 08_subwarp_tiling 09_fp16_staging 10_fp16_tensor_cores)
+ set_property(CACHE FA2_STAGE PROPERTY STRINGS ${FA2_STAGES})
+ if(NOT FA2_STAGE IN_LIST FA2_STAGES)
+diff --git a/src/fa2/02_online_softmax.cu b/src/fa2/02_online_softmax.cu
+index 74904ab..ba335e6 100644
+--- a/src/fa2/02_online_softmax.cu
++++ b/src/fa2/02_online_softmax.cu
+@@ -81,6 +81,7 @@ __global__ void flash_attention_v2_kernel(const float* __restrict__ Q,
+             tile_max = fmaxf(tile_max, score);
+         }
+
++        // Use the new maximum to exponentiate each score once.
+         const float merged_max = fmaxf(running_max, tile_max);
+         const float old_scale = (running_max == -INFINITY) ? 0.0f
+             : __expf(running_max - merged_max);
+diff --git a/src/fa2/05_double_buffering.cu b/src/fa2/05_double_buffering.cu
+index 4aa5f52..7b45d56 100644
+--- a/src/fa2/05_double_buffering.cu
++++ b/src/fa2/05_double_buffering.cu
+@@ -86,7 +86,7 @@ __global__ __launch_bounds__(kThreadsPerBlock, 2) void flash_attention_v2_kernel
+         float* v_tile = k_tile + kBc * d;
+         if constexpr (buffers == 2) {
+             if (k_tile_idx + 1 < k_tiles) {
+-                // Fetch into the other buffer while this tile is consumed.
++                // Double buffering: prefetch next K/V into the other shared buffer.
+                 float* next = smem + ((k_tile_idx + 1) & 1) * 2 * kBc * d;
+                 copy_kv_tile_async<d>(next, K, V, qkv_off, N, k_tile_idx + 1);
+             }
+diff --git a/src/fa2/08_subwarp_tiling.cu b/src/fa2/08_subwarp_tiling.cu
+index 688fd9e..42972bc 100644
+--- a/src/fa2/08_subwarp_tiling.cu
++++ b/src/fa2/08_subwarp_tiling.cu
+@@ -6,6 +6,7 @@
+ namespace {
+
+ constexpr int kBc = 32;
++// Each half warp owns two query rows.
+ constexpr int kRowsPerGroup = 2;
+ constexpr int kLanesPerGroup = 16;
+ constexpr int kWarpsPerBlock = 8;
+diff --git a/src/fa2/10_fp16_tensor_cores.cu b/src/fa2/10_fp16_tensor_cores.cu
+index 559b655..bf85472 100644
+--- a/src/fa2/10_fp16_tensor_cores.cu
++++ b/src/fa2/10_fp16_tensor_cores.cu
+@@ -21,6 +21,7 @@ __device__ __forceinline__ unsigned load_pair(const Fa2Input* values) {
+ }
+
+ __device__ __forceinline__ void mma(float (&c)[4], const unsigned (&a)[4], unsigned b0, unsigned b1) {
++    // One warp computes a 16 by 8 output tile from 16 products per entry.
+     asm volatile("mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32 "
+                  "{%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, {%0,%1,%2,%3};"
+                  : "+f"(c[0]), "+f"(c[1]), "+f"(c[2]), "+f"(c[3])
+@@ -69,6 +70,7 @@ __global__ __launch_bounds__(kThreadsPerBlock) void flash_attention_v2_kernel(
+         }
+     }
+
++    // Keep one shared K/V buffer at d=128 and two at d=32/64.
+     constexpr int buffers = d == 128 ? 1 : 2;
+     extern __shared__ __align__(16) unsigned char storage[];
+     auto* shared = reinterpret_cast<Fa2Input*>(storage);
+@@ -84,11 +86,13 @@ __global__ __launch_bounds__(kThreadsPerBlock) void flash_attention_v2_kernel(
+         __syncthreads();
+         const Fa2Input* keys = shared + (tile % buffers) * 2 * kBc * d;
+         const Fa2Input* values = keys + kBc * d;
++        // Prefetch next K/V while the warp uses the current tile.
+         if constexpr (buffers == 2) {
+             if (tile + 1 < tile_count)
+                 copy_kv<d>(shared + ((tile + 1) % buffers) * 2 * kBc * d, K, V, N, (tile + 1) * kBc);
+         }
+
++        // Q times K transpose: two 8-key score fragments per warp.
+         float scores[2][4]{};
+         #pragma unroll
+         for (int part = 0; part < d / 16; ++part) {
+@@ -99,6 +103,7 @@ __global__ __launch_bounds__(kThreadsPerBlock) void flash_attention_v2_kernel(
+             }
+         }
+
++        // Fold these scores into the running softmax for each query row.
+         #pragma unroll
+         for (int r = 0; r < 2; ++r) {
+             float tile_max = -INFINITY;
+@@ -141,7 +146,7 @@ __global__ __launch_bounds__(kThreadsPerBlock) void flash_attention_v2_kernel(
+             }
+         }
+
+-        // The two score accumulators already have the layout needed by the next MMA.
++        // Pack the weights in registers for the tensor-core multiply by V.
+         const unsigned weights[4] = {
+             pair_bits(__floats2half2_rn(scores[0][0], scores[0][1])),
+             pair_bits(__floats2half2_rn(scores[0][2], scores[0][3])),
+@@ -156,6 +161,7 @@ __global__ __launch_bounds__(kThreadsPerBlock) void flash_attention_v2_kernel(
+             mma(output[part], weights, b0, b1);
+         }
+
++        // Finish reading shared K/V before any warp overwrites it.
+         __syncthreads();
+         if constexpr (buffers == 1) {
+             if (tile + 1 < tile_count)
+diff --git a/src/main.cu b/src/main.cu
+index 0a54fc3..9d03b6a 100644
+--- a/src/main.cu
++++ b/src/main.cu
+@@ -16,6 +16,7 @@
+ #define SUITE_VERSION "v2"
+
+ #ifdef FA2_FP16_INPUTS
++// Pack Q/K/V once for the FP16-input stages before timing attention.
+ __global__ void pack_fa2_inputs(const float* q, const float* k, const float* v,
+                                 __half* packed, size_t n) {
+     const size_t i = static_cast<size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
