@@ -14,9 +14,6 @@ quick links: [baseline](#what-already-existed-in-the-baseline) ·
 
 ## how to read the results
 
-<details>
-<summary>measurement setup, metrics, and provenance</summary>
-
 - headline shape: b=4, h=8, n=512, d=64, in both modes. the fp16 kernels use
   packed inputs. earlier kernels use fp32.
 - headline timings: normal boost, 30 warmups, 100 timed iterations, median of
@@ -49,14 +46,9 @@ the local `OPTIMIZATION_RESULTS.md` indexes the fixed-clock comparisons,
 correctness checks, raw runs, and rejected variants. the
 [benchmark instructions](README.md#benchmarks) document the controlled suite.
 
-</details>
-
 [benchmark commands and build provenance](assets/optimizations/evidence/README.md)
 
 ## latency progression
-
-<details>
-<summary>matched latency and throughput for all kernels</summary>
 
 ![causal and non-causal latency and effective throughput across all fa2 optimizations](assets/readme/fa2-latency.svg)
 
@@ -64,12 +56,7 @@ the matched windows series follows the kernel from the scalar baseline through
 fp16 input staging and fp16 tensor cores. see the [readme results table](README.md#results)
 for exact values.
 
-</details>
-
 ## profile metrics
-
-<details>
-<summary>fp16 input staging and tensor-core profiles</summary>
 
 ![paired profiler comparisons for fp16 input staging and fp16 tensor cores](assets/optimizations/profile-changes.svg)
 
@@ -79,8 +66,6 @@ same. the tensor-core kernel halves shared memory again and executes tensor
 instructions. each comparison uses the control from its own capture. the
 [fp16 input staging](#fp16-input-staging) and [fp16 tensor cores](#fp16-tensor-cores)
 sections link to the raw reports.
-
-</details>
 
 ## what already existed in the baseline
 
