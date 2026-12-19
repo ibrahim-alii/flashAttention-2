@@ -9,7 +9,7 @@ project(flashattn LANGUAGES CUDA)
 set(CMAKE_CUDA_STANDARD 17)
 set(CMAKE_CUDA_STANDARD_REQUIRED ON)
 
-set(FA2_STAGE "08_subwarp_tiling" CACHE STRING "Cumulative fa2 implementation")
+set(FA2_STAGE "10_fp16_tensor_cores" CACHE STRING "Cumulative fa2 implementation")
 set(FA2_STAGES 00_baseline 01_register_residency 02_online_softmax 03_register_tiling 04_causal_tile_skipping 05_double_buffering 06_warp_all_reduce 07_base2_softmax 08_subwarp_tiling 09_fp16_staging 10_fp16_tensor_cores)
 set_property(CACHE FA2_STAGE PROPERTY STRINGS ${FA2_STAGES})
 if(NOT FA2_STAGE IN_LIST FA2_STAGES)
