@@ -1,23 +1,17 @@
 <p align="center">
-
   <img src="assets/readme/title.png" alt="flash attention" width="680" />
-
 </p>
 
 <p align="center">
-
   flash attention from scratch in cuda, from a scalar baseline to measured kernel optimizations.
-
 </p>
 
 <p align="center">
-
-  <a href="#what-is-flash-attention">overview</a> &amp;middot;
-  <a href="#the-flash-attention-formula">the math</a> &amp;middot;
-  <a href="#results">results</a> &amp;middot;
-  <a href="#optimizations">optimizations</a> &amp;middot;
+  <a href="#what-is-flash-attention">overview</a> ·
+  <a href="#the-flash-attention-formula">the math</a> ·
+  <a href="#results">results</a> ·
+  <a href="#optimizations">optimizations</a> ·
   <a href="#build-and-test">getting started</a>
-
 </p>
 
 ## what is flash attention
@@ -66,14 +60,13 @@ denominator, and weighted-value sum. if the maximum changes, rescale the
 previous sums before merging the next tile. normalize once at the end,
 avoiding full score and weight matrices in global memory.
 
-```mermaid
-flowchart LR
-    load["load a key and value tile"] --> score["compute query-key scores"]
-    score --> update["update softmax and weighted values"]
-    update --> remaining{"more tiles?"}
-    remaining -->|yes| load
-    remaining -->|no| output["normalize and write output"]
-```
+<p align="center">
+  <img src="assets/readme/tiling.png" alt="tiled flash attention dataflow between global memory and on-chip memory" width="500" />
+</p>
+
+<p align="center">
+  tiled attention dataflow. the fa2 kernels here assign each block its own query tile and stream k/v through it.
+</p>
 
 ## results
 
