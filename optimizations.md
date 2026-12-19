@@ -1,6 +1,6 @@
 # flash attention optimizations
 
-each stage starts from the preceding kernel. expand a stage for its source,
+each optimization starts from the preceding kernel. expand a section for its source,
 design change, measurements, and trade-offs. the rejected tensor qk prototype
 is included between the scalar and fp16 paths. the
 [readme](README.md#the-flash-attention-formula) explains the attention formula.
@@ -10,26 +10,26 @@ quick links: [baseline](#what-already-existed-in-the-baseline) ·
 [profile metrics](#profile-metrics) ·
 [accepted changes](#register-residency-and-compile-time-specialization) ·
 [tensor trial](#tensor-core-qk-prototype) ·
-[stage 09](#stage-09-fp16-input-staging) · [stage 10](#stage-10-fp16-tensor-cores)
+[fp16 input staging](#fp16-input-staging) · [fp16 tensor cores](#fp16-tensor-cores)
 
 ## how to read the results
 
 <details>
 <summary>measurement setup, metrics, and provenance</summary>
 
-- headline shape: b=4, h=8, n=512, d=64, in both modes. stages 09 and 10 use
-  fp16 inputs internally. earlier stages use fp32.
+- headline shape: b=4, h=8, n=512, d=64, in both modes. the fp16 kernels use
+  packed inputs. earlier kernels use fp32.
 - headline timings: normal boost, 30 warmups, 100 timed iterations, median of
-  three run medians, with varied stage order. native runs interleave naive,
+  three run medians, with varied kernel order. native runs interleave naive,
   fa1, and fa2. the readme's naive and fa1 rows come from the fa2 baseline runs.
   the pytorch comparison uses the same timing counts in wsl2.
 - the [readme results](README.md#results) come from one fresh windows benchmark
-  series across stages 00 through 10. all stages use the same fixture seeds,
+  series from the baseline through the tensor-core kernel. all kernels use the same fixture seeds,
   ordering protocol, build tools, and timing settings. during high gpu
   utilization, sampled memory clocks stayed at 7001 mhz and core clocks
   ranged from 1387 to 1942 mhz.
-- each stage compares against the control from its original experiment.
-  use the readme's matched series to compare stages across the whole pipeline.
+- each optimization compares against the control from its original experiment.
+  use the readme's matched series to compare kernels across the full progression.
   for small changes, check the repeat ranges before drawing a conclusion.
 - effective gflop/s uses the operation count for the two matrix products
   divided by attention time, including softmax and reductions. causal uses
@@ -38,7 +38,7 @@ quick links: [baseline](#what-already-existed-in-the-baseline) ·
 - nsight speed of light (sol) reports the percentage of peak utilization
   for compute or memory resources. [nsight compute profiling guide](https://docs.nvidia.com/nsight-compute/ProfilingGuide/index.html#sets-and-sections)
 - correctness checks compare outputs with a double-precision cpu reference
-  and pytorch math sdpa. the fp16 stage sections describe input rounding
+  and pytorch math sdpa. the fp16 sections describe input rounding
   and tolerance changes.
 - historical profiler captures include fixed-clock runs. the fp16 captures
   use normal boost. latency tables use unprofiled cuda-event measurements.
@@ -56,31 +56,29 @@ correctness checks, raw runs, and rejected variants. the
 ## latency progression
 
 <details>
-<summary>historical fp32 progression chart</summary>
+<summary>matched latency and throughput for all kernels</summary>
 
-![causal and non-causal fa2 latency by descriptive optimization name](assets/optimizations/latency-progression.svg)
+![causal and non-causal latency and effective throughput across all fa2 optimizations](assets/readme/fa2-latency.svg)
 
-each point compares causal latency with non-causal latency. lower-left is
-faster in both modes. both axes are logarithmic, making the early and later
-changes visible together. close changes share labels; the tables below keep
-their separate results.
-
-blue marks accepted implementations, an outlined point marks the baseline,
-and a red cross marks the rejected tensor trial. the connecting line follows
-fp32 implementation order. the readme includes the newer fp16 stages.
+the matched windows series follows the kernel from the scalar baseline through
+fp16 input staging and fp16 tensor cores. see the [readme results table](README.md#results)
+for exact values.
 
 </details>
 
 ## profile metrics
 
 <details>
-<summary>profiler comparison overview</summary>
+<summary>fp16 input staging and tensor-core profiles</summary>
 
-![four before/after profiler comparisons, including the tensor regression](assets/optimizations/profile-changes.svg)
+![paired profiler comparisons for fp16 input staging and fp16 tensor cores](assets/optimizations/profile-changes.svg)
 
-each panel has its own metric and matched control. lower counts can indicate
-less work, but the complete kernel must also become faster. the tensor trial
-is included because a rejected idea helps explain the final design.
+both pairs use non-causal attention with b=4, h=8, n=512, and d=64. fp16
+input staging halves shared memory per block while occupancy stays about the
+same. the tensor-core kernel halves shared memory again and executes tensor
+instructions. each comparison uses the control from its own capture. the
+[fp16 input staging](#fp16-input-staging) and [fp16 tensor cores](#fp16-tensor-cores)
+sections link to the raw reports.
 
 </details>
 
@@ -441,9 +439,9 @@ and 40.66% non-causal, and all seven full-suite fa2 cases improve. this introduc
 and 88-byte compiler spill frames at d=64 and d=128. measured local traffic is
 accepted because the complete kernels are faster.
 
-the later qk prototype comparison used a fresh stage 08 control
+the later qk prototype comparison used a fresh subwarp tiling control
 (0.797 ms causal and 1.452 ms non-causal). the readme uses the matched
-all-stage series.
+series across all kernels.
 
 </details>
 
@@ -499,7 +497,7 @@ the profile measures both effects together.
 
 </details>
 
-## stage 09 fp16 input staging
+## fp16 input staging
 
 <details>
 <summary>09 · halve q/k/v storage</summary>
@@ -509,29 +507,29 @@ the profile measures both effects together.
 matched windows repeat ranges: 0.792–0.815 ms causal and
 1.441–1.451 ms non-causal.
 
-[shared stage 08/09 source](src/fa2/08_subwarp_tiling.cu) ·
+[shared subwarp kernel source](src/fa2/08_subwarp_tiling.cu) ·
 [input packing](src/main.cu)
 
-**starting point:** stage 08 stores q/k/v in fp32 and uses fp32 math.
+**starting point:** the subwarp kernel stores q/k/v in fp32 and uses fp32 math.
 
 **change:** pack q/k/v to fp16 before attention. the existing kernel keeps the
 same tiles, async copies, fp32 math, and fp32 output. at d=64 and d=128 the
 shared k/v allocation drops from 32 to 16 kib per block.
 
 **why:** smaller inputs reduce the amount of data the kernel needs to move
-and give the next stage packed fp16 values for tensor-core instructions.
+and provide packed fp16 values for tensor-core instructions.
 
 **measurements:**
 
-| paired windows boost | stage 08, ms | stage 09, ms |
+| paired windows boost | subwarp tiling, ms | fp16 input staging, ms |
 |---|---:|---:|
 | causal | 0.835 | 0.825 |
 | non-causal | 1.483 | 1.464 |
 
 **profile evidence:** nsight reports 128 registers per thread and about 33% achieved
-occupancy for both stages. tensor activity is zero.
+occupancy for both kernels. tensor activity is zero.
 
-![stage 09 nsight compute summary](assets/optimizations/stage09-nsight.png)
+![fp16 input staging nsight compute summary](assets/optimizations/stage09-nsight.png)
 
 **decision:** keep the packed input path as the basis for tensor cores.
 the small kernel gain is less than the roughly 0.09 ms packing cost for fp32
@@ -540,7 +538,7 @@ arithmetic separately.
 
 </details>
 
-## stage 10 fp16 tensor cores
+## fp16 tensor cores
 
 <details>
 <summary>10 · run both matrix products on tensor cores</summary>
@@ -552,22 +550,22 @@ matched windows repeat ranges: 0.158–0.173 ms causal and
 
 [source](src/fa2/10_fp16_tensor_cores.cu)
 
-**starting point:** stage 09 packs q/k/v to fp16 and performs both products
+**starting point:** the fp16 staging kernel packs q/k/v to fp16 and performs both products
 with scalar fp32 arithmetic.
 
-**change:** build on stage 09's packed inputs, async k/v copies, causal tile
+**change:** reuse packed inputs, async k/v copies, causal tile
 skipping, and online softmax. change the warp layout for tensor cores and
 use them for both qk and pv with fp32 accumulation. scores
 and softmax weights stay in registers between products. the key/value tile
 shrinks from 32 to 16 rows. d=64 uses two k/v buffers and d=128 uses one.
 
 **why:** the earlier qk-only prototype used three tf32 products, wrote its
-scores to shared memory, and left pv on scalar cores. stage 10 uses fp16
+scores to shared memory, and left pv on scalar cores. this kernel uses fp16
 for both products and avoids that intermediate shared-memory transfer.
 
 **measurements:**
 
-| paired windows boost | stage 09, ms | stage 10, ms | speedup |
+| paired windows boost | fp16 input staging, ms | fp16 tensor cores, ms | speedup |
 |---|---:|---:|---:|
 | causal | 0.812 | 0.192 | 4.23× |
 | non-causal | 1.452 | 0.272 | 5.34× |
@@ -578,10 +576,10 @@ for both products and avoids that intermediate shared-memory transfer.
 the repeated headline and d=128 medians use three alternating runs on ac
 power at normal boost. the causal guard uses the full suite with 10 warmups
 and 20 timed iterations. all seven suite shapes improve. input packing is
-timed separately. the stage 09 control here was measured again alongside
-stage 10, so it differs slightly from the stage 08/09 results above.
+timed separately. the fp16 input-staging control here was measured again alongside
+the tensor-core kernel, so it differs slightly from the earlier comparison.
 
-| nsight, n=512 d=64 non-causal | stage 09 | stage 10 |
+| nsight, n=512 d=64 non-causal | fp16 input staging | fp16 tensor cores |
 |---|---:|---:|
 | registers per thread | 128 | 95 |
 | dynamic shared memory per block | 16 kib | 8 kib |
@@ -591,33 +589,33 @@ stage 10, so it differs slightly from the stage 08/09 results above.
 | local-memory load/store sectors | 491,352 / 98,304 | 0 / 0 |
 | shared-load bank conflicts | 0 | 6,815,744 |
 
-**profile evidence:** tensor instructions execute in stage 10 and the profiled local
+**profile evidence:** the tensor-core kernel executes tensor instructions and its profiled local
 loads and stores disappear. the smaller blocks increase the resident block
 limit, while achieved occupancy rises by about four percentage points.
 nsight also shows contention on shared loads. the replay clocks differ in
 the screenshots, so the timing table uses separate unprofiled measurements.
 
-![stage 10 nsight compute summary and shared-load findings](assets/optimizations/stage10-nsight.png)
+![fp16 tensor cores nsight compute summary and shared-load findings](assets/optimizations/stage10-nsight.png)
 
 **correctness:** five test targets and eight sanitizer checks pass. rounding
 the softmax weights for pv increases the largest measured pytorch reference
-difference to 0.0004132. stage 10 uses an absolute tolerance of 0.0005,
+difference to 0.0004132. the tensor-core kernel uses an absolute tolerance of 0.0005,
 while keeping the relative tolerance at 0.001. outputs stay fp32.
 
 **decision:** use the tensor-core kernel as the default. the matched suite
 shows a consistent latency gain, and the profiler identifies shared-load
 contention as a remaining cost. the
-[pytorch 2.5.1 results](README.md#pytorch-251-control) compare stage 10 with
+[pytorch 2.5.1 results](README.md#pytorch-251-control) compare the tensor-core kernel with
 forced fp32 efficient sdpa and fp16 flashattention on the same gpu in wsl.
 
 
 ### matched long-sequence guard
 
-the same windows rerun included a causal n=2048, d=64 guard for stages 08
-through 10, with b=4, h=8, 10 warmups, and 20 timed iterations. these are
+the same windows rerun included a causal n=2048, d=64 guard for subwarp tiling, fp16 input staging,
+and fp16 tensor cores, with b=4, h=8, 10 warmups, and 20 timed iterations. these are
 single-run medians. the headline comparisons use three runs.
 
-| stage 08, ms | stage 09, ms | stage 10, ms |
+| subwarp tiling, ms | fp16 input staging, ms | fp16 tensor cores, ms |
 |---:|---:|---:|
 | 13.141 | 12.626 | 1.648 |
 
