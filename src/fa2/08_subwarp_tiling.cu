@@ -6,6 +6,7 @@
 namespace {
 
 constexpr int kBc = 32;
+// Each half warp owns two query rows.
 constexpr int kRowsPerGroup = 2;
 constexpr int kLanesPerGroup = 16;
 constexpr int kWarpsPerBlock = 8;

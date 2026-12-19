@@ -1,55 +1,51 @@
 # flash attention optimizations
 
-this guide follows the cumulative kernels in `src/fa2/` and the fp16 stages.
-the original tensor qk prototype is recorded separately from stage 10. [the readme](README.md#the-flash-attention-formula) explains
-the attention formula and online softmax.
+the [readme](README.md) introduces the algorithm and shows the headline results.
+this guide records each kernel change, its evidence, and how to reproduce the
+benchmarks.
 
-quick links: [baseline](#what-already-existed-in-the-baseline) ·
-[latency chart](#latency-progression) ·
-[profile metrics](#profile-metrics) ·
-[accepted changes](#register-residency-and-compile-time-specialization) ·
-[tensor trial](#tensor-core-qk-prototype) ·
-[stage 09](#stage-09-fp16-input-staging) · [stage 10](#stage-10-fp16-tensor-cores)
-
-## how to read the results
-
-- headline shape: b=4, h=8, n=512, d=64, in both modes. stages 09 and 10 use
-  fp16 inputs internally. earlier stages use fp32.
-- headline timings: normal boost, 30 warmups, 100 timed iterations, median of
-  three run medians. native runs interleave naive, fa1, and fa2.
-- tables through warp all-reduce use the matched backfill series. base-2 and
-  subwarp tiling use their own paired acceptance runs. tensor qk uses fresh
-  paired controls. adjacent tables can therefore have slightly different controls.
-- lower milliseconds mean less time. gflop/s in the readme counts the two
-  matrix products while timing the whole attention calculation.
-- historical profiler captures include fixed-clock runs. the fp16 captures
-  use normal boost. latency tables use unprofiled cuda-event measurements.
-
-original acceptance runs for some early changes used n=2048 causal. their
-larger-shape counters are labeled below; the headline tables here use n=512.
-the local `OPTIMIZATION_RESULTS.md` retains those original runs, fixed-clock
-comparisons, checks, raw artifact paths, and rejected variants.
+[full results](#latency-progression) · [baseline](#what-already-existed-in-the-baseline) ·
+[first optimization](#register-residency-and-compile-time-specialization) ·
+[tensor cores](#stage-10-fp16-tensor-cores) · [benchmark commands](#reproduce-the-benchmarks)
 
 ## latency progression
 
-![causal and non-causal fa2 latency by descriptive optimization name](assets/optimizations/latency-progression.svg)
+![causal and non-causal latency for every fa2 stage in the matched windows run](assets/readme/fa2-latency.svg)
 
-each point compares causal latency with non-causal latency. lower-left is
-faster in both modes. both axes are logarithmic, making the early and later
-changes visible together. close changes share labels; the tables below keep
-their separate results.
+| implementation | causal, ms | causal, gflop/s | non-causal, ms | non-causal, gflop/s |
+|---|---:|---:|---:|---:|
+| naive attention | 4.806 | 223.41 | 7.196 | 298.44 |
+| flash attention 1 | 19.836 | 54.13 | 35.064 | 61.25 |
+| flash attention 2, baseline | 8.145 | 131.83 | 8.572 | 250.52 |
+| fa2 + register residency | 3.658 | 293.52 | 3.651 | 588.20 |
+| fa2 + online-softmax update | 3.644 | 294.68 | 3.623 | 592.75 |
+| fa2 + register tiling | 2.981 | 360.15 | 3.035 | 707.54 |
+| fa2 + causal tile skipping | 1.648 | 651.69 | 3.036 | 707.30 |
+| fa2 + async staging and double buffering | 1.511 | 710.42 | 2.798 | 767.49 |
+| fa2 + warp all-reduce | 1.369 | 784.61 | 2.516 | 853.56 |
+| fa2 + base-2 softmax | 1.355 | 792.60 | 2.482 | 865.17 |
+| fa2 + subwarp query tiling | 0.812 | 1321.72 | 1.465 | 1465.52 |
+| fa2 + fp16 input staging (fp32 math) | 0.804 | 1335.77 | 1.443 | 1488.40 |
+| fa2 + fp16 tensor cores (fp32 accumulation) | 0.163 | 6577.37 | 0.244 | 8813.88 |
 
-blue marks accepted implementations, an outlined point marks the baseline,
-and a red cross marks the rejected tensor trial. the connecting line follows
-fp32 implementation order. the readme includes the newer fp16 stages.
+## measurement notes
 
-## profile metrics
+the table and chart use one windows benchmark series on an rtx 3060 laptop gpu
+on ac power at normal boost. all kernels use the same input seeds and shape
+(b=4, h=8, n=512, d=64). each result is the median of three runs with 30 warmups
+and 100 timed iterations. naive attention and fa1 use the runs with the fa2
+baseline. high-utilization samples showed 7001 mhz memory and 1387 to 1942 mhz
+core clocks.
 
-![four before/after profiler comparisons, including the tensor regression](assets/optimizations/profile-changes.svg)
+cuda events time attention. allocation, host/device transfers, and fp16
+packing are outside that measurement. effective gflop/s counts the two matrix
+products over the full attention time, using half the dense operation count
+for causal attention.
 
-each panel has its own metric and matched control. lower counts can indicate
-less work, but the complete kernel must also become faster. the tensor trial
-is included because a rejected idea helps explain the final design.
+the individual stage sections retain their original paired experiments.
+each table uses its own control. nsight replay measures hardware behavior,
+and unprofiled runs supply the latency numbers. the
+[pytorch control](README.md#pytorch-251-control) is a separate wsl2 comparison.
 
 ## what already existed in the baseline
 
@@ -98,9 +94,14 @@ removing that traffic was a measured target.
 stack frame falls from 160 bytes to zero. registers rise from 56 to 80 per
 thread, while achieved occupancy falls from 65.84% to 49.28%.
 
-![before: red boxes identify local-memory traffic and the array instructions](assets/optimizations/register-before.svg)
+<details>
+<summary>nsight compute captures</summary>
 
-![after: red boxes identify zero local-load and local-store counters](assets/optimizations/register-after.svg)
+![baseline local-memory traffic and array instructions](assets/optimizations/register-before.svg)
+
+![register residency local-load and local-store counters](assets/optimizations/register-after.svg)
+
+</details>
 
 lower occupancy is acceptable here because latency improves.
 specialization also changes loop/address overhead, so the entire speedup cannot
@@ -198,6 +199,14 @@ d=128 uses one async buffer to limit shared-memory use.
 **why:** reduce copy requests and intermediate register staging, and allow
 load/compute overlap where the resource cost pays off.
 
+```mermaid
+flowchart LR
+    ready["current tile ready"] --> compute["compute with current buffer"]
+    ready --> copy["copy next tile into other buffer"]
+    compute --> next["swap buffers"]
+    copy --> next
+```
+
 | normal boost | tile skipping, ms | async staging, ms |
 |---|---:|---:|
 | causal | 1.603 | 1.472 |
@@ -285,7 +294,7 @@ query reuse of each k/v tile. this refines the existing query partitioning.
 | causal | 1.327 | 0.795 |
 | non-causal | 2.452 | 1.455 |
 
-![paired subwarp before/after results with three repeats in each policy](assets/optimizations/subwarp-latency.png)
+[subwarp timing repeats and clock policies](assets/optimizations/subwarp-latency.png)
 
 **proof:** non-causal shuffles fall from 41,943,040 to 16,777,216.
 special-function instructions halve; shared-load instructions stay unchanged.
@@ -295,10 +304,6 @@ paired boost latency falls 40.12% causal and 40.66%
 non-causal; all seven full-suite fa2 cases improve. this introduces 24-byte
 and 88-byte compiler spill frames at d=64 and d=128. measured local traffic is
 accepted because the complete kernels are faster.
-
-the readme's latest subwarp row uses the fresh tensor comparison control,
-0.797 ms causal and 1.452 ms non-causal. those are separate runs of this same
-accepted implementation, not another optimization.
 
 ## tensor-core qk prototype
 
@@ -318,7 +323,7 @@ fp32 error limits. this is an experiment, not a complete tensor-core fa2 path.
 | causal | 0.79667 | 0.82830 |
 | non-causal | 1.45203 | 1.48685 |
 
-![tensor qk before/after latency, including individual repeat medians](assets/optimizations/tensor-latency.png)
+[tensor qk timing repeats](assets/optimizations/tensor-latency.png)
 
 | non-causal n=512 profile | subwarp control | tensor qk |
 |---|---:|---:|
@@ -327,7 +332,12 @@ fp32 error limits. this is an experiment, not a complete tensor-core fa2 path.
 | shared-load bank conflicts | 3,744 | 16,515,345 |
 | executed hmma instructions | 0 | 3,145,728 |
 
+<details>
+<summary>nsight compute capture</summary>
+
 ![tensor qk capture: red boxes identify low sol and the remaining scalar pv load](assets/optimizations/tensor-sol.svg)
+
+</details>
 
 **result:** rejected as the default. it passes 60 reference cases, 24 extra
 accuracy cases, 90 boundary cases, and eight sanitizer runs, with no measured
@@ -360,13 +370,20 @@ occupancy for both stages. tensor activity is zero. the small kernel gain is
 less than the roughly 0.09 ms packing cost for fp32 inputs. cpu and pytorch
 checks use fp16-rounded inputs to measure the arithmetic separately.
 
+<details>
+<summary>nsight compute capture</summary>
+
 ![stage 09 nsight compute summary](assets/optimizations/stage09-nsight.png)
+
+</details>
 
 ## stage 10 fp16 tensor cores
 
 [source](src/fa2/10_fp16_tensor_cores.cu)
 
-**change:** use tensor cores for both qk and pv with fp32 accumulation. scores
+**change:** build on stage 09's packed inputs, async k/v copies, causal tile
+skipping, and online softmax. change the warp layout for tensor cores and
+use them for both qk and pv with fp32 accumulation. scores
 and softmax weights stay in registers between products. the key/value tile
 shrinks from 32 to 16 rows. d=64 uses two k/v buffers and d=128 uses one.
 
@@ -385,7 +402,8 @@ for both products and avoids that intermediate shared-memory transfer.
 the repeated headline and d=128 medians use three alternating runs on ac
 power at normal boost. the causal guard uses the full suite with 10 warmups
 and 20 timed iterations. all seven suite shapes improve. input packing is
-timed separately.
+timed separately. the stage 09 control here was measured again alongside
+stage 10, so it differs slightly from the stage 08/09 results above.
 
 | nsight, n=512 d=64 non-causal | stage 09 | stage 10 |
 |---|---:|---:|
@@ -403,15 +421,95 @@ limit, while achieved occupancy rises by about four percentage points.
 nsight also shows contention on shared loads. the replay clocks differ in
 the screenshots, so the timing table uses separate unprofiled measurements.
 
+<details>
+<summary>nsight compute capture</summary>
+
 ![stage 10 nsight compute summary and shared-load findings](assets/optimizations/stage10-nsight.png)
+
+</details>
 
 **correctness:** five test targets and eight sanitizer checks pass. rounding
 the softmax weights for pv increases the largest measured pytorch reference
 difference to 0.0004132. stage 10 uses an absolute tolerance of 0.0005,
 while keeping the relative tolerance at 0.001. outputs stay fp32.
 
-the [pytorch 2.5.1 results](README.md#pytorch-251-control) compare stage 10 with
+the [pytorch 2.5.1 results](README.md#pytorch-251-control) compare this kernel with
 forced fp32 efficient sdpa and fp16 flashattention on the same gpu in wsl.
+
+
+### matched long-sequence guard
+
+the same windows rerun included a causal n=2048, d=64 guard for stages 08
+through 10, with b=4, h=8, 10 warmups, and 20 timed iterations. these are
+single-run medians. the headline comparisons use three runs.
+
+| stage 08, ms | stage 09, ms | stage 10, ms |
+|---:|---:|---:|
+| 13.141 | 12.626 | 1.648 |
+
+## reproduce the benchmarks
+
+### select a kernel
+
+set `FA2_STAGE` when configuring. for example, build the scalar subwarp stage
+in its own directory:
+
+```powershell
+cmake --preset default -B build/kernels/08 -DFA2_STAGE=08_subwarp_tiling
+cmake --build build/kernels/08 --config Release
+ctest --test-dir build/kernels/08 -C Release --output-on-failure
+```
+
+use `cmake --preset default -U FA2_STAGE` to reset a cached stage selection in
+the default build directory.
+
+### native headline
+
+use ac power and run both masks with the same binary, shape, and iteration
+counts. run the same commands for each kernel and vary the stage order between
+repeats.
+
+```powershell
+$binary = ".\build\Release\flashattn.exe"
+& $binary --no-check --B 4 --H 8 --N 512 --d 64 --warmup 30 --iters 100 --causal
+& $binary --no-check --B 4 --H 8 --N 512 --d 64 --warmup 30 --iters 100
+```
+
+<details>
+<summary>fixed-clock fp32 regression suite</summary>
+
+run from administrator developer powershell. the comparison script expects a
+21-row fp32 suite. it builds the selected stage, requires the tests to pass,
+requests a 900 mhz core clock, and records clock telemetry and build metadata.
+
+```powershell
+try {
+  nvidia-smi --lock-memory-clocks=7001,7001
+  if ($LASTEXITCODE -ne 0) { throw "memory clock lock failed" }
+  powershell -ExecutionPolicy Bypass -File scripts/bench.ps1 my-run
+} finally {
+  nvidia-smi --reset-memory-clocks
+}
+python scripts/compare.py old-run my-run
+```
+
+the benchmark wrapper defaults to fp32 stage 08. match the clock policy,
+precision, build tools, and timing settings when comparing two runs.
+
+</details>
+
+### pytorch comparison
+
+use a cuda-enabled pytorch 2.5 environment with flashattention available.
+set `binary` to a stage 10 executable built for that environment.
+
+```bash
+binary=./flashattn
+python scripts/bench_pytorch25.py --binary "$binary" --stage 10 --flash --output pytorch251.json
+```
+
+the script forces each backend and validates its outputs before timing. the
+published comparison used pytorch 2.5.1 under wsl2.
 
 ## paper and implementation scope
 

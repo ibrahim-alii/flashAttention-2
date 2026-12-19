@@ -81,6 +81,7 @@ __global__ void flash_attention_v2_kernel(const float* __restrict__ Q,
             tile_max = fmaxf(tile_max, score);
         }
 
+        // Use the new maximum to exponentiate each score once.
         const float merged_max = fmaxf(running_max, tile_max);
         const float old_scale = (running_max == -INFINITY) ? 0.0f
             : __expf(running_max - merged_max);

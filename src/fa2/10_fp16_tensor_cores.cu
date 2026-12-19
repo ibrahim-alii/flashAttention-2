@@ -21,6 +21,7 @@ __device__ __forceinline__ unsigned load_pair(const Fa2Input* values) {
 }
 
 __device__ __forceinline__ void mma(float (&c)[4], const unsigned (&a)[4], unsigned b0, unsigned b1) {
+    // One warp computes a 16 by 8 output tile from 16 products per entry.
     asm volatile("mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32 "
                  "{%0,%1,%2,%3}, {%4,%5,%6,%7}, {%8,%9}, {%0,%1,%2,%3};"
                  : "+f"(c[0]), "+f"(c[1]), "+f"(c[2]), "+f"(c[3])
@@ -69,6 +70,7 @@ __global__ __launch_bounds__(kThreadsPerBlock) void flash_attention_v2_kernel(
         }
     }
 
+    // Keep one shared K/V buffer at d=128 and two at d=32/64.
     constexpr int buffers = d == 128 ? 1 : 2;
     extern __shared__ __align__(16) unsigned char storage[];
     auto* shared = reinterpret_cast<Fa2Input*>(storage);
@@ -84,11 +86,13 @@ __global__ __launch_bounds__(kThreadsPerBlock) void flash_attention_v2_kernel(
         __syncthreads();
         const Fa2Input* keys = shared + (tile % buffers) * 2 * kBc * d;
         const Fa2Input* values = keys + kBc * d;
+        // Prefetch next K/V while the warp uses the current tile.
         if constexpr (buffers == 2) {
             if (tile + 1 < tile_count)
                 copy_kv<d>(shared + ((tile + 1) % buffers) * 2 * kBc * d, K, V, N, (tile + 1) * kBc);
         }
 
+        // Q times K transpose: two 8-key score fragments per warp.
         float scores[2][4]{};
         #pragma unroll
         for (int part = 0; part < d / 16; ++part) {
@@ -99,6 +103,7 @@ __global__ __launch_bounds__(kThreadsPerBlock) void flash_attention_v2_kernel(
             }
         }
 
+        // Fold these scores into the running softmax for each query row.
         #pragma unroll
         for (int r = 0; r < 2; ++r) {
             float tile_max = -INFINITY;
@@ -141,7 +146,7 @@ __global__ __launch_bounds__(kThreadsPerBlock) void flash_attention_v2_kernel(
             }
         }
 
-        // The two score accumulators already have the layout needed by the next MMA.
+        // Pack the weights in registers for the tensor-core multiply by V.
         const unsigned weights[4] = {
             pair_bits(__floats2half2_rn(scores[0][0], scores[0][1])),
             pair_bits(__floats2half2_rn(scores[0][2], scores[0][3])),
@@ -156,6 +161,7 @@ __global__ __launch_bounds__(kThreadsPerBlock) void flash_attention_v2_kernel(
             mma(output[part], weights, b0, b1);
         }
 
+        // Finish reading shared K/V before any warp overwrites it.
         __syncthreads();
         if constexpr (buffers == 1) {
             if (tile + 1 < tile_count)

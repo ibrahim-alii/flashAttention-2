@@ -86,7 +86,7 @@ __global__ __launch_bounds__(kThreadsPerBlock, 2) void flash_attention_v2_kernel
         float* v_tile = k_tile + kBc * d;
         if constexpr (buffers == 2) {
             if (k_tile_idx + 1 < k_tiles) {
-                // Fetch into the other buffer while this tile is consumed.
+                // Double buffering: prefetch next K/V into the other shared buffer.
                 float* next = smem + ((k_tile_idx + 1) & 1) * 2 * kBc * d;
                 copy_kv_tile_async<d>(next, K, V, qkv_off, N, k_tile_idx + 1);
             }
