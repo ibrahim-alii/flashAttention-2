@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="780" height="543" viewBox="0 0 780 543" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="679" viewBox="0 0 780 679" role="img" aria-labelledby="title desc">
   <title id="title">fa2 latency by optimization</title>
-  <desc id="desc">Causal and non-causal kernel latency for the eleven cumulative FA2 stages in the matched native Windows run.</desc>
+  <desc id="desc">Native causal and non-causal latency for the progressive fp32 and fp16 stages, followed by a separate PyTorch 2.5.1 comparison in WSL2.</desc>
   <style>
     text { font-family: system-ui, sans-serif; fill: #182536; }
     .title { font-size: 25px; font-weight: 700; }
@@ -13,9 +13,10 @@
     .bar { fill: #4077ad; }
     .baseline { fill: #697c91; }
     .accepted { fill: #17644e; }
+    .flash-reference { fill: #7c5699; }
     .emphasis { font-weight: 700; }
   </style>
-  <rect x="0.5" y="0.5" width="779" height="542" rx="15" fill="#fcfdff" stroke="#d5dfe9"/>
+  <rect x="0.5" y="0.5" width="779" height="678" rx="15" fill="#fcfdff" stroke="#d5dfe9"/>
   <text x="24" y="40" class="title">fa2 latency by optimization</text>
   <text x="24" y="78" class="heading">cumulative implementation</text>
   <rect x="12" y="436" width="756" height="32" rx="5" fill="#e8f4ee"/>
@@ -121,5 +122,29 @@
     <text x="291.510" y="459" class="value">0.163</text>
     <rect x="530" y="447" width="5.238" height="14" rx="2" class="accepted"/>
     <text x="543.238" y="459" class="value">0.244</text>
+  </g>
+  <path d="M 24 537 H 756" class="grid"/>
+  <text x="24" y="561" class="heading">pytorch 2.5.1 library control (wsl2)</text>
+  <path d="M 280 573 V 663 M 530 573 V 663" class="zero"/>
+  <g>
+    <text x="24" y="590" class="label">stage 10 tensor cores (fp16)</text>
+    <rect x="280" y="578" width="3.060" height="14" rx="2" class="accepted"/>
+    <text x="291.060" y="590" class="value">0.142</text>
+    <rect x="530" y="578" width="4.576" height="14" rx="2" class="accepted"/>
+    <text x="542.576" y="590" class="value">0.213</text>
+  </g>
+  <g>
+    <text x="24" y="625" class="label">pytorch efficient sdpa (fp32)</text>
+    <rect x="280" y="613" width="9.225" height="14" rx="2" class="bar"/>
+    <text x="297.225" y="625" class="value">0.429</text>
+    <rect x="530" y="613" width="15.059" height="14" rx="2" class="bar"/>
+    <text x="553.059" y="625" class="value">0.700</text>
+  </g>
+  <g>
+    <text x="24" y="660" class="label">pytorch flashattention (fp16)</text>
+    <rect x="280" y="648" width="2.144" height="14" rx="2" class="flash-reference"/>
+    <text x="290.144" y="660" class="value">0.100</text>
+    <rect x="530" y="648" width="2.880" height="14" rx="2" class="flash-reference"/>
+    <text x="540.880" y="660" class="value">0.134</text>
   </g>
 </svg>
